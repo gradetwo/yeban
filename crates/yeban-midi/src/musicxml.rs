@@ -747,6 +747,9 @@ struct NoteBuilder {
     step: Option<u8>,
     alter: i32,
     octave: Option<i32>,
+    /// T-FIX-2020995：`<note dynamics="…">` 百分比力度（仅覆盖本音符，
+    /// 不改变后续音符沿用的 `current_velocity`）。
+    velocity_override: Option<u8>,
     /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
     unpitched: bool,
     tie_seen: bool,
@@ -767,6 +770,7 @@ impl NoteBuilder {
             step: None,
             alter: 0,
             octave: None,
+            velocity_override: None,
             unpitched: false,
             tie_seen: false,
             tie_stop: false,
@@ -1129,7 +1133,21 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.current_score_part = attr_value(attrs, "id").map(ToOwned::to_owned);
             }
             "note" => {
-                self.note = Some(NoteBuilder::new(self.cursor));
+                let mut builder = NoteBuilder::new(self.cursor);
+                if let Some(text) = attr_value(attrs, "dynamics") {
+                    builder.velocity_override =
+                        Some(parse_percent_dynamics(text, "note dynamics")?);
+                }
+                for (attribute, skipped) in [
+                    ("end-dynamics", "note-end-dynamics"),
+                    ("attack", "note-attack"),
+                    ("release", "note-release"),
+                ] {
+                    if attr_value(attrs, attribute).is_some() {
+                        self.count_unsupported(skipped);
+                    }
+                }
+                self.note = Some(builder);
             }
             "chord" => {
                 let head = self.last_note_start;
@@ -1195,11 +1213,17 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.in_lyric = true;
             }
             "sound" => {
-                if attr_value(attrs, "pan").is_some() {
-                    self.count_unsupported("sound-pan");
-                }
-                if attr_value(attrs, "elevation").is_some() {
-                    self.count_unsupported("sound-elevation");
+                for (attribute, skipped) in [
+                    ("pan", "sound-pan"),
+                    ("elevation", "sound-elevation"),
+                    ("damper-pedal", "sound-damper-pedal"),
+                    ("soft-pedal", "sound-soft-pedal"),
+                    ("sostenuto-pedal", "sound-sostenuto-pedal"),
+                    ("pizzicato", "sound-pizzicato"),
+                ] {
+                    if attr_value(attrs, attribute).is_some() {
+                        self.count_unsupported(skipped);
+                    }
                 }
                 if let Some(text) = attr_value(attrs, "tempo") {
                     let bpm =
@@ -1237,7 +1261,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     });
                 }
                 if let Some(text) = attr_value(attrs, "dynamics") {
-                    self.current_velocity = parse_sound_dynamics(text)?;
+                    self.current_velocity = parse_percent_dynamics(text, "sound dynamics")?;
                 }
             }
             "pitch" | "step" | "octave" | "duration" | "voice" | "staff" | "alter" | "rest"
@@ -1650,7 +1674,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         if !merged {
             part.notes.push(MusicXmlNote {
                 key,
-                velocity: self.current_velocity,
+                velocity: note.velocity_override.unwrap_or(self.current_velocity),
                 start_tick: note.start_tick,
                 duration_ticks: duration,
                 voice: note.voice,
@@ -1894,18 +1918,19 @@ fn dynamic_mark_velocity(name: &str) -> Option<u8> {
     }
 }
 
-/// `<sound dynamics="…">` 的百分比 ⇒ MIDI 力度。
-fn parse_sound_dynamics(text: &str) -> Result<u8, MusicXmlError> {
+/// `<sound dynamics>` / `<note dynamics>` 的百分比 ⇒ MIDI 力度。
+/// 两处属性共用同一换算：100 => 127，10 => 13，200 钳到 127。
+fn parse_percent_dynamics(text: &str, element: &'static str) -> Result<u8, MusicXmlError> {
     let percent = text
         .trim()
         .parse::<f64>()
         .map_err(|_| MusicXmlError::InvalidNumber {
-            element: "sound dynamics",
+            element,
             text: text.to_owned(),
         })?;
     if !percent.is_finite() || percent < 0.0 {
         return Err(MusicXmlError::InvalidNumber {
-            element: "sound dynamics",
+            element,
             text: text.to_owned(),
         });
     }
