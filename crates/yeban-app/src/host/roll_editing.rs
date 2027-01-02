@@ -75,6 +75,11 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo(&weak, &port, false);
                 return;
             }
+            if outcome.changed()
+                && let Some(ui) = weak.upgrade()
+            {
+                restore_clip_selection_for_history(&ui, &port);
+            }
             refresh_undo(&weak, &port, true);
         });
     }
@@ -90,6 +95,11 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
                 refresh_undo(&weak, &port, false);
                 return;
+            }
+            if outcome.changed()
+                && let Some(ui) = weak.upgrade()
+            {
+                restore_clip_selection_for_history(&ui, &port);
             }
             refresh_undo(&weak, &port, true);
         });
@@ -4291,6 +4301,7 @@ pub(super) fn fill_region_card_multi(ui: &MainWindow, count: usize) {
 
 /// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
 pub(super) fn reset_session_view_state_for_project_switch(ui: &MainWindow) {
+    clear_clip_selection_history();
     ui.set_cycle_enabled(false);
     ui.set_cycle_start_ticks(0);
     ui.set_cycle_end_ticks(0);
@@ -10061,11 +10072,13 @@ pub(super) fn commit_clip_drag(
     if ops.is_empty() {
         return;
     }
+    remember_clip_selection_for_history(ui, port);
     if port.commit_ops(now_ms(), "select: move clip", ops).is_err() {
         let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
         reject_clip_drag(ui, crate::i18n::tr(reason).into());
         return;
     }
+    remember_clip_selection_for_history(ui, port);
     defer_clip_drag_reproject(ui, port);
 }
 
@@ -11090,6 +11103,93 @@ pub(super) struct UndoRefreshSnapshot {
 /// 复制/粘贴后撤销会删掉副本，选集若仍指向已删 id，后续 Delete/Ctrl+D
 /// 静默失效、Ctrl+C 还会改复制自动化。保留仍存在的摆放，主选中失效时
 /// 落到保留集首个（无保留则清空）；全部仍存在返回 `None`（不写回）。
+/// T-FIX-2021134：历史状态 → 片段选区快照。点击空白只改界面选集、不改历史；
+/// Ctrl+Z / Ctrl+Y 回到有快照的历史状态时恢复对应选区，避免后续 Delete 落空改成删轨。
+type ClipSelectionHistoryKey = (Option<yeban_model::EntityId>, usize);
+type ClipSelectionSnapshot = (Vec<String>, String);
+const CLIP_SELECTION_HISTORY_CAP: usize = 256;
+
+thread_local! {
+    static CLIP_SELECTION_HISTORY: RefCell<Vec<(ClipSelectionHistoryKey, ClipSelectionSnapshot)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn clip_selection_history_key(port: &UndoPort) -> ClipSelectionHistoryKey {
+    let display = port.display();
+    (display.head, display.undone)
+}
+
+/// 在当前历史状态记录非空片段选集；空选集不覆盖已有快照（点空白后仍可撤/重做恢复）。
+pub(super) fn remember_clip_selection_for_history(ui: &MainWindow, port: &UndoPort) {
+    let selected = super::devices_transport::selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return;
+    }
+    let primary_raw = ui.get_selected_clip_ulid().to_string();
+    let primary = if primary_raw.is_empty() {
+        selected[0].clone()
+    } else {
+        primary_raw
+    };
+    let key = clip_selection_history_key(port);
+    CLIP_SELECTION_HISTORY.with(|cell| {
+        let mut entries = cell.borrow_mut();
+        if let Some((_, snapshot)) = entries.iter_mut().find(|(entry, _)| *entry == key) {
+            *snapshot = (selected, primary);
+        } else {
+            if entries.len() >= CLIP_SELECTION_HISTORY_CAP {
+                entries.remove(0);
+            }
+            entries.push((key, (selected, primary)));
+        }
+    });
+}
+
+/// 选区快照按工程对账：剔除已不存在的摆放；主选中失效落到保留集首个；全失效返回 None。
+pub(super) fn clip_selection_for_restore(
+    project: &yeban_model::YebanProjectV1,
+    selected: Vec<String>,
+    primary: &str,
+) -> Option<(Vec<String>, String)> {
+    let alive: Vec<String> = selected
+        .into_iter()
+        .filter(|id| clip_placement_for(project, id).is_some())
+        .collect();
+    if alive.is_empty() {
+        return None;
+    }
+    let primary = if alive.iter().any(|id| id == primary) {
+        primary.to_owned()
+    } else {
+        alive[0].clone()
+    };
+    Some((alive, primary))
+}
+
+/// Ctrl+Z / Ctrl+Y 后按目标历史状态恢复片段选集（只保留工程里仍存在的摆放）。
+pub(super) fn restore_clip_selection_for_history(ui: &MainWindow, port: &UndoPort) {
+    let key = clip_selection_history_key(port);
+    let Some((selected, primary)) = CLIP_SELECTION_HISTORY.with(|cell| {
+        cell.borrow()
+            .iter()
+            .find(|(entry, _)| *entry == key)
+            .map(|(_, snapshot)| snapshot.clone())
+    }) else {
+        return;
+    };
+    port.with_project(|project| {
+        if let Some((alive, primary)) =
+            clip_selection_for_restore(project, selected, primary.as_str())
+        {
+            apply_clip_selection_with_region(ui, &alive, &primary, Some(project));
+        }
+    });
+}
+
+pub(super) fn clear_clip_selection_history() {
+    CLIP_SELECTION_HISTORY.with(|cell| cell.borrow_mut().clear());
+}
+
 pub(super) fn reconcile_clip_selection(
     project: &yeban_model::YebanProjectV1,
     selected: &[String],
@@ -14180,6 +14280,28 @@ mod t_fix_2020545_multiselect_tests {
         assert_eq!(plan.len(), 2, "两个选中音频片段都必须进规划");
         assert_eq!(failures.len(), 1, "已删片段必须点名");
         assert!(failures[0].contains("已不在工程里"));
+    }
+
+    /// T-FIX-2021134：undo/redo 选区快照对账——保留仍存在的两片、剔除已删/幽灵 id、
+    /// 主选中失效落到保留集首个、全部失效返回 None。
+    #[test]
+    fn undo_selection_snapshot_filters_and_repairs_primary() {
+        let (project, _, _, placements) = project_with_clips();
+        let first = placements[0].to_canonical_string();
+        let second = placements[1].to_canonical_string();
+        let ghost = EntityId::new().to_canonical_string();
+        let (kept, primary) = super::clip_selection_for_restore(
+            &project,
+            vec![first.clone(), ghost.clone(), second.clone()],
+            ghost.as_str(),
+        )
+        .expect("保留两片");
+        assert_eq!(kept, vec![first.clone(), second.clone()]);
+        assert_eq!(primary, first);
+        assert!(
+            super::clip_selection_for_restore(&project, vec![ghost], "x").is_none(),
+            "全部失效不得恢复幽灵选区"
+        );
     }
 }
 

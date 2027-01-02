@@ -11299,6 +11299,9 @@ pub(super) fn apply_action(
             if matches!(outcome, ActionOutcome::Refused { .. }) {
                 announce_empty_undo_shortcut(ui, action, port);
             }
+            if matches!(action, Action::Undo | Action::Redo) && outcome.changed() {
+                super::roll_editing::restore_clip_selection_for_history(ui, port);
+            }
             refresh_undo_window(ui, port, matches!(action, Action::Undo | Action::Redo));
             true
         }
@@ -11364,7 +11367,14 @@ pub(super) fn apply_action(
                     ClipDeleteOutcome::Deleted => return true,
                     ClipDeleteOutcome::Stale | ClipDeleteOutcome::Refused => return false,
                     ClipDeleteOutcome::NotApplicable => {
-                        return delete_current_track(ui, port);
+                        // T-FIX-2021134：没有有效片段选区时 Delete 绝不回落删整轨；
+                        // 轨道删除必须走显式轨道删除入口。
+                        report_notice(
+                            ui,
+                            "未选中片段：Delete 不会删除整条轨道；如需删除轨道，请使用轨道删除按钮或菜单。",
+                            true,
+                        );
+                        return false;
                     }
                 }
             }
