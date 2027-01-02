@@ -443,6 +443,8 @@ pub struct RenderRequest {
     pub channels: u8,
     /// ⭐ C-1 遗留（2026-11-15，Wang 批准开入口）：`masteringClipper` 实参 —— 响度
     pub mastering_clipper_bits: Option<[u32; 6]>,
+    /// 可选母带前瞻真峰值砖墙限幅器参数位（threshold/ceiling/release/lookahead/true_peak）。
+    pub mastering_limiter_bits: Option<[u32; 5]>,
     /// 显式输出路径（`None` = 按缺省规则从工程路径派生）。
     pub path: Option<PathBuf>,
     /// ⭐ `ADR-0020`：是否额外报**逐轨贡献**（默认 `false`）。
@@ -550,6 +552,44 @@ impl RenderRequest {
             })
     }
 
+    /// 调用方显式指定的母带砖墙限幅器参数；`None` = 未显式指定。
+    #[must_use]
+    pub fn mastering_limiter(&self) -> Option<mastering::LimiterParams> {
+        self.mastering_limiter_bits
+            .map(|bits| mastering::LimiterParams {
+                threshold_db: f32::from_bits(bits[0]),
+                ceiling_db: f32::from_bits(bits[1]),
+                release_ms: f32::from_bits(bits[2]),
+                lookahead: f32::from_bits(bits[3]),
+                true_peak: f32::from_bits(bits[4]),
+            })
+    }
+
+    /// 实际生效的砖墙限幅器参数：显式 `masteringLimiter` 优先；否则在 `autoLimiter: true` 且启用了
+    /// `targetLufs` / `targetRmsDb` 响度伺服时，自动挂接真峰值砖墙限幅器与伺服闭环联动。
+    #[must_use]
+    pub fn effective_mastering_limiter(&self) -> Option<mastering::LimiterParams> {
+        if let Some(params) = self.mastering_limiter() {
+            return Some(params);
+        }
+        if self.auto_limiter && (self.target_lufs().is_some() || self.target_rms_db().is_some()) {
+            let ceiling_db = if self.target_lufs().is_some() {
+                self.target_true_peak_db()
+                    .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP)
+            } else {
+                -0.1
+            };
+            return Some(mastering::LimiterParams {
+                threshold_db: ceiling_db,
+                ceiling_db,
+                release_ms: 60.0,
+                lookahead: 48.0,
+                true_peak: 1.0,
+            });
+        }
+        None
+    }
+
     /// ⭐ `#252`：调用方给的显式时长（秒）；`None` = 没给 `durationSeconds`。
     #[must_use]
     pub fn duration_seconds(&self) -> Option<f64> {
@@ -590,6 +630,7 @@ impl RenderRequest {
             "targetLufs": self.target_lufs(),
             "targetRmsDb": self.target_rms_db(),
             "masteringClipper": self.mastering_clipper().map(mastering_clipper_value),
+            "masteringLimiter": self.mastering_limiter().map(mastering_limiter_value),
             "targetToleranceLu": if self.target_lufs_bits.is_some() {
                 Some(self.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU))
             } else {
@@ -617,7 +658,9 @@ impl RenderRequest {
             "threadsRequested": self.threads_requested,
             "sampleLimits": self.sample_limits.to_value(),
             "autoLimiter": self.auto_limiter,
-            "limiterPolicy": if self.auto_limiter {
+            "limiterPolicy": if self.mastering_limiter().is_some() {
+                "brickwall-explicit"
+            } else if self.auto_limiter {
                 "auto-if-hot"
             } else {
                 "explicit-only"
@@ -685,6 +728,16 @@ fn mastering_clipper_value(params: mastering::ClipperParams) -> Value {
         "mix": params.mix,
         "oversample": params.oversample,
         "curve": params.curve,
+    })
+}
+
+fn mastering_limiter_value(params: mastering::LimiterParams) -> Value {
+    serde_json::json!({
+        "thresholdDb": params.threshold_db,
+        "ceilingDb": params.ceiling_db,
+        "releaseMs": params.release_ms,
+        "lookahead": params.lookahead,
+        "truePeak": params.true_peak >= 0.5,
     })
 }
 
@@ -772,6 +825,8 @@ pub struct LoudnessTarget {
     pub true_peak_ceiling_dbtp: Option<f32>,
     /// ⭐ C-1 遗留：本次施加级挂的软削波段（回显**请求**的已校验参数，与
     pub mastering_clipper: Option<mastering::ClipperParams>,
+    /// 实际生效的母带砖墙限幅器参数。
+    pub mastering_limiter: Option<mastering::LimiterParams>,
     /// ⭐ clipper 削掉的 crest（dB；口径 = 真峰值 − 积分响度，施加前 − clipper 后，
     pub crest_reduction_db: Option<f32>,
     /// ⭐ **可达响度上限**（LUFS）：在当前 clipper 参数与真峰值上限下，把真峰值正好
@@ -847,6 +902,7 @@ impl LoudnessTarget {
             before_gain_lufs: None,
             true_peak_ceiling_dbtp: None,
             mastering_clipper: None,
+            mastering_limiter: None,
             crest_reduction_db: None,
             reachable_lufs: None,
         }
@@ -870,6 +926,7 @@ impl LoudnessTarget {
                 before_gain_lufs: None,
                 true_peak_ceiling_dbtp: Some(ceiling),
                 mastering_clipper: None,
+                mastering_limiter: None,
                 crest_reduction_db: None,
                 reachable_lufs: None,
             };
@@ -895,6 +952,7 @@ impl LoudnessTarget {
             before_gain_lufs: before,
             true_peak_ceiling_dbtp: Some(ceiling),
             mastering_clipper: None,
+            mastering_limiter: None,
             crest_reduction_db: Some(outcome.crest_reduction_db),
             reachable_lufs: reachable_lufs_from(&outcome, ceiling),
         };
@@ -954,6 +1012,7 @@ impl LoudnessTarget {
             "beforeGainLufs": json_f32(self.before_gain_lufs),
             "truePeakCeilingDbtp": json_f32(self.true_peak_ceiling_dbtp),
             "masteringClipper": self.mastering_clipper.map(mastering_clipper_value),
+            "masteringLimiter": self.mastering_limiter.map(mastering_limiter_value),
             "crestReductionDb": json_f32(self.crest_reduction_db),
             "reachableIntegratedLufs": json_f32(self.reachable_lufs),
             "reachability": self.reachability(),
@@ -3067,6 +3126,98 @@ pub fn validate_with_sample_rate_locale(
             )));
         }
     };
+    let mastering_limiter_bits = match arguments.get("masteringLimiter") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(fields)) => {
+            let mut params = mastering::LimiterParams {
+                threshold_db: mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP,
+                ceiling_db: mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP,
+                release_ms: 60.0,
+                lookahead: 48.0,
+                true_peak: 1.0,
+            };
+            let mut threshold_explicit = false;
+            for (key, value) in fields {
+                match key.as_str() {
+                    "thresholdDb" => {
+                        let number = value.as_f64().map_or(f32::NAN, |v| v as f32);
+                        if !number.is_finite() || !(-24.0..=0.0).contains(&number) {
+                            return Err(Fault::invalid_param_msg(format!(
+                                "`masteringLimiter.thresholdDb` 必须在 -24..=0 之间, 实际收到 {value}"
+                            )));
+                        }
+                        params.threshold_db = number;
+                        threshold_explicit = true;
+                    }
+                    "ceilingDb" => {
+                        let number = value.as_f64().map_or(f32::NAN, |v| v as f32);
+                        if !number.is_finite() || !(-12.0..=0.0).contains(&number) {
+                            return Err(Fault::invalid_param_msg(format!(
+                                "`masteringLimiter.ceilingDb` 必须在 -12..=0 之间, 实际收到 {value}"
+                            )));
+                        }
+                        params.ceiling_db = number;
+                    }
+                    "releaseMs" => {
+                        let number = value.as_f64().map_or(f32::NAN, |v| v as f32);
+                        if !number.is_finite() || !(5.0..=2000.0).contains(&number) {
+                            return Err(Fault::invalid_param_msg(format!(
+                                "`masteringLimiter.releaseMs` 必须在 5..=2000 之间, 实际收到 {value}"
+                            )));
+                        }
+                        params.release_ms = number;
+                    }
+                    "lookahead" => {
+                        let number = value.as_f64().map_or(f32::NAN, |v| v as f32);
+                        if !number.is_finite() || !(1.0..=192.0).contains(&number) {
+                            return Err(Fault::invalid_param_msg(format!(
+                                "`masteringLimiter.lookahead` 必须在 1..=192 之间, 实际收到 {value}"
+                            )));
+                        }
+                        params.lookahead = number;
+                    }
+                    "truePeak" => {
+                        params.true_peak = match value {
+                            Value::Bool(flag) => {
+                                if *flag {
+                                    1.0
+                                } else {
+                                    0.0
+                                }
+                            }
+                            Value::Number(raw) if raw.as_f64() == Some(0.0) => 0.0,
+                            Value::Number(raw) if raw.as_f64() == Some(1.0) => 1.0,
+                            _ => {
+                                return Err(Fault::invalid_param_msg(format!(
+                                    "`masteringLimiter.truePeak` 必须是布尔值, 实际收到 {value}"
+                                )));
+                            }
+                        };
+                    }
+                    other => {
+                        return Err(Fault::invalid_param_msg(format!(
+                            "`masteringLimiter` 含未知子键 `{other}` (合法子键: thresholdDb / ceilingDb / releaseMs / lookahead / truePeak)"
+                        )));
+                    }
+                }
+            }
+            if !threshold_explicit {
+                params.threshold_db = params.ceiling_db;
+            }
+            Some([
+                params.threshold_db.to_bits(),
+                params.ceiling_db.to_bits(),
+                params.release_ms.to_bits(),
+                params.lookahead.to_bits(),
+                params.true_peak.to_bits(),
+            ])
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`masteringLimiter` 必须是对象, 实际收到 {other}"
+            )));
+        }
+    };
     let path = match arguments.get("path") {
         None => None,
         Some(Value::String(text)) if !text.trim().is_empty() => {
@@ -3380,6 +3531,7 @@ pub fn validate_with_sample_rate_locale(
         target_rms_db_bits,
         channels,
         mastering_clipper_bits,
+        mastering_limiter_bits,
         path,
         contributions,
         threads,
@@ -6107,6 +6259,7 @@ fn build_master_aligned_multi_pass(
             _ => Some(0.0),
         };
     final_artifact.loudness.mastering_clipper = request.mastering_clipper();
+    final_artifact.loudness.mastering_limiter = request.effective_mastering_limiter();
     if let Some(got) = final_artifact.loudness.measured_lufs {
         final_artifact.loudness.delta_lu = Some(got - target_lufs);
         final_artifact.loudness.verdict = if converged {
@@ -6338,7 +6491,7 @@ fn master_pcm_cache_key(
     let hasfb = FROZEN_BAKE_PCM.with(|slot| slot.borrow().as_ref().is_some_and(|m| !m.is_empty()));
     let _ = write!(
         key,
-        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|rms={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|rms={:?}|clip={:?}|lim={:?}|al={}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
         request.sample_rate.hz(),
         request.frames,
         request.duration_seconds_bits,
@@ -6351,6 +6504,8 @@ fn master_pcm_cache_key(
         // 漏进键会让组合请求的缓存污染后续纯 normalize 或反之。
         request.target_rms_db_bits,
         request.mastering_clipper_bits,
+        request.mastering_limiter_bits,
+        request.auto_limiter,
         request.target_true_peak_db_bits,
         request.tolerance_lu_bits,
         request.max_passes,
@@ -7357,6 +7512,7 @@ fn build_pre_lossy_master_render(
     if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
         return Err(Fault::render_cancelled());
     }
+    let effective_limiter = request.effective_mastering_limiter();
     if let Some(target) = request.target_lufs() {
         let frames = output.samples.len() / MASTER_CHANNELS;
         let mut left = Vec::with_capacity(frames);
@@ -7365,13 +7521,18 @@ fn build_pre_lossy_master_render(
             left.push(output.samples[index * MASTER_CHANNELS]);
             right.push(output.samples[index * MASTER_CHANNELS + 1]);
         }
-        let preset = mastering::ExportPreset::new(
-            Some(target),
-            Some(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP),
-        )
-        .with_clipper(request.mastering_clipper());
+        let tp_ceiling = effective_limiter
+            .map(|lim| lim.ceiling_db)
+            .or_else(|| request.target_true_peak_db())
+            .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP);
+        let preset = mastering::ExportPreset::new(Some(target), Some(tp_ceiling))
+            .with_clipper(request.mastering_clipper())
+            .with_limiter(effective_limiter);
         if let Some(outcome) = preset.apply(sample_rate, &mut left, &mut right) {
-            if outcome.gain_db != 0.0 || request.mastering_clipper().is_some() {
+            if outcome.gain_db != 0.0
+                || request.mastering_clipper().is_some()
+                || effective_limiter.is_some()
+            {
                 for index in 0..frames {
                     output.samples[index * MASTER_CHANNELS] = left[index];
                     output.samples[index * MASTER_CHANNELS + 1] = right[index];
@@ -7380,7 +7541,9 @@ fn build_pre_lossy_master_render(
             }
             loudness_outcome = Some(outcome);
         }
-    } else if let Some(clipper_params) = request.mastering_clipper() {
+    } else if request.target_rms_db().is_none()
+        && (request.mastering_clipper().is_some() || request.mastering_limiter().is_some())
+    {
         let frames = output.samples.len() / MASTER_CHANNELS;
         let mut left = Vec::with_capacity(frames);
         let mut right = Vec::with_capacity(frames);
@@ -7388,7 +7551,9 @@ fn build_pre_lossy_master_render(
             left.push(output.samples[index * MASTER_CHANNELS]);
             right.push(output.samples[index * MASTER_CHANNELS + 1]);
         }
-        let preset = mastering::ExportPreset::new(None, None).with_clipper(Some(clipper_params));
+        let preset = mastering::ExportPreset::new(None, None)
+            .with_clipper(request.mastering_clipper())
+            .with_limiter(request.mastering_limiter());
         if preset.apply(sample_rate, &mut left, &mut right).is_some() {
             for index in 0..frames {
                 output.samples[index * MASTER_CHANNELS] = left[index];
@@ -7543,33 +7708,91 @@ fn finish_single_pass_after_lossy(
                     "measuredRmsDbfs": Value::Null,),
             );
         };
-        let wanted_gain_db = target - measured;
-        let peak = math::peak_of(&output.samples);
-        let peak_dbfs = if peak > 0.0 {
-            20.0 * libm::log10f(peak)
-        } else {
-            f32::NEG_INFINITY
-        };
-        let max_gain_db = RMS_SERVO_PEAK_CEILING_DBFS - peak_dbfs;
-        let gain_db = wanted_gain_db.min(max_gain_db);
-        rms_gain_bound = if gain_db < wanted_gain_db {
-            "peakCeiling"
-        } else {
-            "rmsTarget"
-        };
-        if gain_db != 0.0 {
-            math::scale_in_place(&mut output.samples, libm::powf(10.0, gain_db / 20.0));
+        if let Some(lim_params) = request.effective_mastering_limiter() {
+            let base_samples = output.samples.clone();
+            let mut drive_db = (target - measured).clamp(-24.0, 24.0);
+            let mut best_samples = base_samples.clone();
+            let mut best_err = f32::INFINITY;
+            let mut best_drive = 0.0_f32;
+            for _ in 0..5 {
+                let mut cand = base_samples.clone();
+                if drive_db != 0.0 {
+                    math::scale_in_place(&mut cand, libm::powf(10.0, drive_db / 20.0));
+                }
+                if out_channels == MASTER_CHANNELS {
+                    let frames = cand.len() / MASTER_CHANNELS;
+                    let mut left = Vec::with_capacity(frames);
+                    let mut right = Vec::with_capacity(frames);
+                    for i in 0..frames {
+                        left.push(cand[i * MASTER_CHANNELS]);
+                        right.push(cand[i * MASTER_CHANNELS + 1]);
+                    }
+                    mastering::apply_brickwall_limiter(
+                        sample_rate,
+                        &mut left,
+                        &mut right,
+                        lim_params,
+                    );
+                    for i in 0..frames {
+                        cand[i * MASTER_CHANNELS] = left[i];
+                        cand[i * MASTER_CHANNELS + 1] = right[i];
+                    }
+                } else {
+                    let mut left = cand.clone();
+                    let mut right = cand.clone();
+                    mastering::apply_brickwall_limiter(
+                        sample_rate,
+                        &mut left,
+                        &mut right,
+                        lim_params,
+                    );
+                    cand = left;
+                }
+                let achieved = rms_dbfs_of(&cand).unwrap_or(f32::NEG_INFINITY);
+                let err = (achieved - target).abs();
+                if err < best_err {
+                    best_err = err;
+                    best_samples = cand;
+                    best_drive = drive_db;
+                }
+                if err <= TARGET_RMS_TOLERANCE_DB * 0.25 {
+                    break;
+                }
+                drive_db = (drive_db + (target - achieved)).clamp(-24.0, 24.0);
+            }
+            output.samples = best_samples;
             output.digest = RenderOutput::digest_of(&output.samples);
+            rms_applied_gain_db = best_drive;
+            rms_gain_bound = "rmsTarget";
+        } else {
+            let wanted_gain_db = target - measured;
+            let peak = math::peak_of(&output.samples);
+            let peak_dbfs = if peak > 0.0 {
+                20.0 * libm::log10f(peak)
+            } else {
+                f32::NEG_INFINITY
+            };
+            let max_gain_db = RMS_SERVO_PEAK_CEILING_DBFS - peak_dbfs;
+            let gain_db = wanted_gain_db.min(max_gain_db);
+            rms_gain_bound = if gain_db < wanted_gain_db {
+                "peakCeiling"
+            } else {
+                "rmsTarget"
+            };
+            if gain_db != 0.0 {
+                math::scale_in_place(&mut output.samples, libm::powf(10.0, gain_db / 20.0));
+                output.digest = RenderOutput::digest_of(&output.samples);
+            }
+            rms_applied_gain_db = gain_db;
         }
-        rms_applied_gain_db = gain_db;
         let achieved = rms_dbfs_of(&output.samples).unwrap_or(f32::NEG_INFINITY);
         if (achieved - target).abs() > TARGET_RMS_TOLERANCE_DB {
             return Err(
-                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 未达标: 施加增益 {gain_db:.2} dB 后实测 RMS {achieved:.2} dBFS (峰值上限 {RMS_SERVO_PEAK_CEILING_DBFS} dBFS 截断)"), "reason": "rmsTargetMissed",
+                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 未达标: 施加增益 {rms_applied_gain_db:.2} dB 后实测 RMS {achieved:.2} dBFS (峰值上限 {RMS_SERVO_PEAK_CEILING_DBFS} dBFS 截断)"), "reason": "rmsTargetMissed",
                     "targetRmsDb": target,
                     "measuredRmsDbfs": measured,
                     "achievedRmsDbfs": achieved,
-                    "appliedGainDb": gain_db,
+                    "appliedGainDb": rms_applied_gain_db,
                     "gainBound": rms_gain_bound,
                     "peakCeilingDbfs": RMS_SERVO_PEAK_CEILING_DBFS,),
             );
@@ -7689,6 +7912,7 @@ fn finish_single_pass_after_lossy(
         Some(target) => {
             let mut receipt = LoudnessTarget::from_apply(target, loudness_outcome);
             receipt.mastering_clipper = request.mastering_clipper();
+            receipt.mastering_limiter = request.effective_mastering_limiter();
             if lossy_attenuation_db.is_some() || out_channels != MASTER_CHANNELS {
                 let post = LoudnessTarget::measure(
                     sample_rate,
@@ -7704,7 +7928,13 @@ fn finish_single_pass_after_lossy(
             }
             receipt
         }
-        None => LoudnessTarget::measure(sample_rate, out_channels, &output.samples, None),
+        None => {
+            let mut receipt =
+                LoudnessTarget::measure(sample_rate, out_channels, &output.samples, None);
+            receipt.mastering_clipper = request.mastering_clipper();
+            receipt.mastering_limiter = request.effective_mastering_limiter();
+            receipt
+        }
     };
     if matches!(loudness.verdict, VERDICT_FAIL | VERDICT_UNMEASURABLE) {
         return Err(loudness.failure());
@@ -7985,6 +8215,7 @@ pub fn track_contributions_with_progress_cancellable(
         target_rms_db_bits: None,
         channels: 2,
         mastering_clipper_bits: None,
+        mastering_limiter_bits: None,
         path: None,
         contributions: false,
         threads: request.threads,
@@ -10843,6 +11074,7 @@ mod render_range_clamp_tests {
             target_rms_db_bits: None,
             channels: 2,
             mastering_clipper_bits: None,
+            mastering_limiter_bits: None,
             path: None,
             contributions: false,
             threads: None,
@@ -10953,6 +11185,7 @@ mod pitch_bandlimit_render_tests {
             target_rms_db_bits: None,
             channels: 2,
             mastering_clipper_bits: None,
+            mastering_limiter_bits: None,
             path: None,
             contributions: false,
             threads: None,

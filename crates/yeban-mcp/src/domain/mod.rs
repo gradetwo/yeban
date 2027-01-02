@@ -1579,6 +1579,8 @@ pub enum Plan {
     RenderMasterStart {
         /// 与同步工具同一份校验产物。
         request: Box<render::RenderRequest>,
+        /// 可选的批量多集输出项（为空时为单输出）。
+        outputs: Vec<(render::RenderOutputSpec, render::RenderRequest)>,
         /// 启动时即可见的逐轨贡献成本。
         contributions: render_task::ContributionsPlan,
         /// 是否允许覆盖已有目标文件（缺省 `false`）。
@@ -9621,8 +9623,25 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     };
     let overwrite = arg_bool(call, "overwrite", false);
-    let (mut preset, path, overwritten) =
-        preset::build_save_preset(project, &track_id, &name, scope, overwrite)?;
+    let include_automation = arg_bool(call, "includeAutomation", false);
+    let include_clips = arg_bool(call, "includeClips", false);
+    if (include_automation || include_clips) && scope != yeban_model::preset::PresetScope::Track {
+        return Err(fault_json!(
+            invalid_param,
+            "`includeAutomation` / `includeClips` 仅适用于 `scope: \"track\"` 整轨快照",
+            "reason": "trackScopeRequiredForCaptureOptions",
+            "hint": "请设置 `scope: \"track\"` 后再启用 includeAutomation 或 includeClips"
+        ));
+    }
+    let (mut preset, path, overwritten) = preset::build_save_preset_with_options(
+        project,
+        &track_id,
+        &name,
+        scope,
+        overwrite,
+        include_automation,
+        include_clips,
+    )?;
     {
         let mut arguments = serde_json::Map::new();
         arguments.insert(
@@ -10187,20 +10206,60 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
-    if call.arguments.contains_key("outputs") {
-        return Err(fault_json!(
-            invalid_param,
-            "`outputs` 批量导出只支持同步 `yeban_render_master`；`yeban_render_master_start` 异步任务只接受单输出参数（避免把异步任务状态/取消语义与 N 项队列混在一起，⛔ 不静默忽略 outputs）",
-            "field": "outputs",
-            "reason": "renderOutputsAsyncUnsupported",
-            "maxOutputs": render::MAX_RENDER_OUTPUTS,
-            "hint": "同步批量导出请调用 `yeban_render_master` + `outputs`；异步渲染请去掉 outputs 并使用顶层 path/startTick/endTick"
-        ));
+    let overwrite = arg_bool(call, "overwrite", false);
+    if let Some(specs) = render::parse_outputs_with_locale(&call.arguments, domain.locale())? {
+        if let Some(field) = ["path", "startTick", "endTick"]
+            .iter()
+            .find(|field| call.arguments.contains_key(**field))
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`outputs` 批量导出不能与顶层 `{field}` 同时给出：每个输出项的 path/startTick/endTick 逐项写进 `outputs[]`，避免语义歧义"
+                ),
+                "field": field,
+                "reason": "renderOutputsWithScalarSelector",
+                "scalarSelectorFields": ["path", "startTick", "endTick"],
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "删掉顶层 path/startTick/endTick，把各自取值移到 outputs[i] 对应字段"
+            ));
+        }
+        if request.contributions {
+            return Err(fault_json!(
+                invalid_param,
+                "`outputs` 批量导出与 `contributions:true` 不能同时给",
+                "field": "contributions",
+                "reason": "renderOutputsContributionsUnsupported",
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "需要逐轨贡献请用单输出调用 `yeban_render_master_start`（不带 outputs）"
+            ));
+        }
+        let item_requests: Vec<render::RenderRequest> = specs
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| request.with_output(spec, index, domain.locale()))
+            .collect::<Result<_, _>>()?;
+        for (index, item_request) in item_requests.iter().enumerate() {
+            let item_path = item_request
+                .output_path(project_path)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            let _ = render::plan_basis(project, item_request)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+        }
+        let contributions = render_task::ContributionsPlan::for_project(project, &request);
+        let outputs = specs.into_iter().zip(item_requests).collect();
+        return Ok(Plan::RenderMasterStart {
+            request: Box::new(request),
+            outputs,
+            contributions,
+            overwrite,
+        });
     }
     // ISS-MY7YY2H2-E3D0E0：异步 start 与同步 build 共用 plan_basis 的时长/区间预检
     // （工程终点、frames/durationSeconds 冲突），提交即拒绝，不再先返回 rendering 等 poll 失败。
     let _ = render::plan_basis(project, &request)?;
-    let overwrite = arg_bool(call, "overwrite", false);
     let out_path = request.output_path(project_path)?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
     // synchronously before spawning the background render worker, even when overwrite=true.
@@ -10211,6 +10270,7 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let contributions = render_task::ContributionsPlan::for_project(project, &request);
     Ok(Plan::RenderMasterStart {
         request: Box::new(request),
+        outputs: Vec::new(),
         contributions,
         overwrite,
     })
@@ -11438,6 +11498,7 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
     }
     let include_effect_params =
         arg_bool(call, "includeEffectParams", false) || requested_group.is_some();
+    let include_articulations = arg_bool(call, "includeArticulations", false);
     let mut data = serde_json::json!({
         "instruments": instruments,
         "count": instruments.len(),
@@ -11484,6 +11545,49 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
         data["storedOnlyPolicy"] = serde_json::json!(
             "未列出的参数名会被存储但引擎不消费, 由 insertDevice 的 warnings[].unrecognisedParams 点名; 本表每条的 consumed:true 都表示引擎真的消费"
         );
+    }
+    if include_articulations {
+        let folk_articulations: Vec<Value> = yeban_model::articulation::FolkArticulation::ALL
+            .iter()
+            .map(|art| {
+                serde_json::json!({
+                    "id": art.id(),
+                    "zhLabel": art.zh_label(),
+                    "keyswitchMidi": art.keyswitch_midi(),
+                    "cc20Zone": art.cc20_zone().map(|(min, max, canonical)| serde_json::json!({
+                        "min": min,
+                        "max": max,
+                        "canonical": canonical,
+                    })),
+                })
+            })
+            .collect();
+        let cc_catalog: Vec<Value> = yeban_model::articulation::MIDI_CC_CATALOG
+            .iter()
+            .map(|spec| {
+                serde_json::json!({
+                    "controller": spec.controller,
+                    "id": spec.id,
+                    "zhLabel": spec.zh_label,
+                    "description": spec.description,
+                })
+            })
+            .collect();
+        data["articulationSpec"] = serde_json::json!({
+            "cc20Controller": yeban_model::articulation::FOLK_ARTICULATION_CC,
+            "keyswitchRange": {
+                "min": *yeban_model::articulation::FOLK_KEYSWITCH_RANGE.start(),
+                "max": *yeban_model::articulation::FOLK_KEYSWITCH_RANGE.end(),
+            },
+            "folkArticulations": folk_articulations,
+        });
+        data["midiCcSupport"] = serde_json::json!({
+            "folk": yeban_model::articulation::FOLK_SUPPORTED_MIDI_CCS,
+            "modal": yeban_model::articulation::MODAL_SUPPORTED_MIDI_CCS,
+            "polysynth": yeban_model::articulation::POLYSYNTH_SUPPORTED_MIDI_CCS,
+            "trackMapped": yeban_model::articulation::TRACK_MAPPED_MIDI_CCS,
+            "catalog": cc_catalog,
+        });
     }
     Ok(Plan::ListInstruments { data })
 }
@@ -13791,9 +13895,10 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         }
         Plan::RenderMasterStart {
             request,
+            outputs,
             contributions,
             overwrite,
-        } => apply_render_start(domain, *request, contributions, overwrite),
+        } => apply_render_start(domain, *request, outputs, contributions, overwrite),
         Plan::RenderMasterStatus {
             render_id,
             include_result,
@@ -14651,6 +14756,7 @@ fn apply_render_outputs(
 fn apply_render_start(
     domain: &mut Domain,
     request: render::RenderRequest,
+    outputs: Vec<(render::RenderOutputSpec, render::RenderRequest)>,
     contributions: render_task::ContributionsPlan,
     overwrite: bool,
 ) -> Result<ToolResponse, Fault> {
@@ -14659,7 +14765,11 @@ fn apply_render_start(
         .active_path()
         .ok_or_else(no_active_project)?
         .to_path_buf();
-    let output_path = request.output_path(&project_path)?;
+    let output_path = if let Some((_, first_req)) = outputs.first() {
+        first_req.output_path(&project_path)?
+    } else {
+        request.output_path(&project_path)?
+    };
     // ISS-MY9ZCRDH-4963DE：同输出路径已有 async 渲染在途时，第二个
     // start 在启动时响亮拒绝（路径预留），不论 overwrite 真假——
     // 否则两 job 都 accepted 后竞态落盘，overwrite:false 保证被
@@ -14761,17 +14871,30 @@ fn apply_render_start(
             }
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 store::with_sandbox_project_path(sandbox_project_path.as_deref(), || {
-                    perform_render_task(
-                        &project,
-                        &project_path,
-                        &request,
-                        now_ms,
-                        &assets,
-                        &worker_task,
-                        overwrite,
-                        &expected_parent,
-                        &expected_target,
-                    )
+                    if outputs.is_empty() {
+                        perform_render_task(
+                            &project,
+                            &project_path,
+                            &request,
+                            now_ms,
+                            &assets,
+                            &worker_task,
+                            overwrite,
+                            &expected_parent,
+                            &expected_target,
+                        )
+                    } else {
+                        perform_render_outputs_task(
+                            &project,
+                            &project_path,
+                            &request,
+                            &outputs,
+                            now_ms,
+                            &assets,
+                            &worker_task,
+                            overwrite,
+                        )
+                    }
                 })
             }));
             {
@@ -14831,6 +14954,100 @@ fn apply_render_start(
         render::append_render_warning(&mut data, warning);
     }
     Ok(ToolResponse::success(data))
+}
+
+/// 后台线程的批量多集渲染（与同步 `yeban_render_master` + `outputs` 同口径，支持项间取消）。
+#[allow(clippy::too_many_arguments)]
+fn perform_render_outputs_task(
+    project: &YebanProjectV1,
+    project_path: &std::path::Path,
+    request: &render::RenderRequest,
+    outputs: &[(render::RenderOutputSpec, render::RenderRequest)],
+    now_ms: u64,
+    assets: &Arc<std::collections::BTreeMap<AssetHash, Vec<u8>>>,
+    task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+    overwrite: bool,
+) -> Result<Value, Fault> {
+    let cancel_token = {
+        let mut guard = render_task::lock(task);
+        if !guard.is_rendering() {
+            return Err(Fault::render_cancelled());
+        }
+        guard.set_phase(render_task::Phase::Master);
+        guard.cancel_token()
+    };
+    let mut entries = Vec::with_capacity(outputs.len());
+    let mut succeeded = 0usize;
+    let mut failed = 0usize;
+    let total = outputs.len() as u64;
+    for (index, (spec, item_request)) in outputs.iter().enumerate() {
+        if cancel_token.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(Fault::render_cancelled());
+        }
+        render_task::lock(task).set_progress(index as u64, total);
+        let started = std::time::Instant::now();
+        let outcome = (|| -> Result<usize, Fault> {
+            let item_path = item_request.output_path(project_path)?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())?;
+            if !overwrite {
+                store::ensure_export_target_absent(&item_path)?;
+            }
+            let artifact = render::build_cancellable_with_progress(
+                project,
+                project_path,
+                item_request,
+                now_ms,
+                assets.as_ref(),
+                Some(&cancel_token),
+                None,
+            )?;
+            let bytes_len = artifact.bytes.len();
+            if !overwrite {
+                store::ensure_export_target_absent(&artifact.path)?;
+            }
+            store::write_project_atomic(&artifact.path, &artifact.bytes)?;
+            Ok(bytes_len)
+        })();
+        let duration_ms = render::elapsed_ms(started);
+        match outcome {
+            Ok(bytes) => {
+                succeeded += 1;
+                entries.push(serde_json::json!({
+                    "index": index,
+                    "path": spec.path.display().to_string(),
+                    "bytes": bytes,
+                    "durationMs": duration_ms,
+                    "success": true,
+                }));
+            }
+            Err(fault) => {
+                failed += 1;
+                entries.push(serde_json::json!({
+                    "index": index,
+                    "path": spec.path.display().to_string(),
+                    "bytes": 0,
+                    "durationMs": duration_ms,
+                    "success": false,
+                    "reason": render_task::failure_from_fault(&fault),
+                }));
+            }
+        }
+    }
+    render_task::lock(task).set_progress(total, total);
+    let summary = serde_json::json!({
+        "outputs": entries,
+        "outputCount": outputs.len(),
+        "succeededCount": succeeded,
+        "failedCount": failed,
+        "request": request.to_value(),
+    });
+    if failed > 0 {
+        return Err(Fault::render_failed(
+            format!("异步批量导出有 {failed}/{} 项失败", outputs.len()),
+            summary,
+        ));
+    }
+    Ok(summary)
 }
 
 /// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。

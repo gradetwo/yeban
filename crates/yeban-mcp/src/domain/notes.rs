@@ -122,6 +122,7 @@ pub const NOTE_FIELDS: &[&str] = &[
     "id",
     "startTick",
     "pitch",
+    "articulation",
     "durationTicks",
     "velocity",
     CHANNEL_FIELD,
@@ -9682,21 +9683,78 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
         }
     };
     let start_tick = read_u64(object, "startTick")?;
-    let pitch = read_range(object, "pitch", 0, MIDI_PITCH_MAX)?;
-    let duration_ticks = object
-        .get("durationTicks")
-        .ok_or_else(|| {
-            fault_json!(invalid_param, "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）", "field": "durationTicks",
-                    "reason": "missingNoteDuration",
-                    "min": 1,
-                    "expected": "integer >= 1",
-                    "hint": "`durationTicks` 是必填正整数：从起点起算的 tick 长度，960 tick = 一个四分音符",)
-        })?
-        .as_u64()
-        .ok_or_else(|| {
-            Fault::invalid_param_msg(format!("`durationTicks` 必须是非负整数, 实际收到 {:?}", object.get("durationTicks")),
+    let keyswitch_art = if let Some(raw_art) = object.get("articulation") {
+        let art_str = raw_art.as_str().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`note.articulation` 必须是字符串, 实际收到 {raw_art}"),
+                "field": "articulation",
+                "reason": "invalidArticulationType"
             )
         })?;
+        let parsed = yeban_model::articulation::FolkArticulation::parse(art_str).ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("未知技法名 `{art_str}`; 合法键位技法: normal / grace_slide_up / grace_slide_down / wide_grace_slide / finger_tap / tail_turn"),
+                "field": "articulation",
+                "reason": "unknownKeyswitchArticulation",
+                "received": art_str,
+                "validKeyswitchArticulations": ["normal", "grace_slide_up", "grace_slide_down", "wide_grace_slide", "finger_tap", "tail_turn"]
+            )
+        })?;
+        let Some(ks_pitch) = parsed.keyswitch_midi() else {
+            return Err(fault_json!(
+                invalid_param,
+                format!("技法 `{}` ({}) 没有键位开关，请改用 CC20 自动化泳道（区 2: 64..=95，规范值 80）", parsed.id(), parsed.zh_label()),
+                "field": "articulation",
+                "reason": "articulationCc20Only",
+                "articulation": parsed.id(),
+                "cc20Zone": parsed.cc20_zone().map(|(lo, hi, canon)| serde_json::json!({"min": lo, "max": hi, "canonical": canon}))
+            ));
+        };
+        Some((parsed, ks_pitch))
+    } else {
+        None
+    };
+    let pitch = if let Some((art, ks_pitch)) = keyswitch_art {
+        if object.contains_key("pitch") {
+            let explicit = read_range(object, "pitch", 0, MIDI_PITCH_MAX)?;
+            if explicit != ks_pitch {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`note.pitch` = {explicit} 与技法 `{}` 的键位开关 MIDI {ks_pitch} 不一致", art.id()),
+                    "field": "pitch",
+                    "reason": "articulationPitchMismatch",
+                    "articulation": art.id(),
+                    "expectedPitch": ks_pitch,
+                    "receivedPitch": explicit
+                ));
+            }
+            explicit
+        } else {
+            ks_pitch
+        }
+    } else {
+        read_range(object, "pitch", 0, MIDI_PITCH_MAX)?
+    };
+    let duration_ticks = if keyswitch_art.is_some() && !object.contains_key("durationTicks") {
+        60
+    } else {
+        object
+            .get("durationTicks")
+            .ok_or_else(|| {
+                fault_json!(invalid_param, "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）", "field": "durationTicks",
+                        "reason": "missingNoteDuration",
+                        "min": 1,
+                        "expected": "integer >= 1",
+                        "hint": "`durationTicks` 是必填正整数：从起点起算的 tick 长度，960 tick = 一个四分音符",)
+            })?
+            .as_u64()
+            .ok_or_else(|| {
+                Fault::invalid_param_msg(format!("`durationTicks` 必须是非负整数, 实际收到 {:?}", object.get("durationTicks")),
+                )
+            })?
+    };
     let velocity = match object.get("velocity") {
         None => yeban_model::music::DEFAULT_VELOCITY,
         Some(_) => read_range(object, "velocity", 0, MIDI_VELOCITY_MAX)?,

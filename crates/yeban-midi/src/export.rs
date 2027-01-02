@@ -357,11 +357,12 @@ fn build_export_track_notes(
         };
         let mut copies_emitted: usize = 0;
         for note in pool.values() {
-            let pitch_bend_curve = if note.slide.is_some() {
+            let base_curve = if note.slide.is_some() {
                 slide_merged_bend_curve(note)
             } else {
                 note.pitch_bend_curve.clone()
             };
+            let pitch_bend_curve = detune_merged_bend_curve(base_curve, note.detune_cents);
             if !pitch_bend_curve.is_empty() {
                 let mut max_cents = 0i32;
                 for &(_, cents) in &pitch_bend_curve {
@@ -446,6 +447,32 @@ fn build_export_track_notes(
         }
     }
     Ok((notes, bend_range_semitones))
+}
+
+/// 把音符的逐音微分音偏移（`detune_cents`）折进导出弯音曲线，使 SMF 导出与往返保留三分损益/微分音。
+fn detune_merged_bend_curve(
+    mut curve: Vec<(u64, i16)>,
+    detune_cents: Option<f32>,
+) -> Vec<(u64, i16)> {
+    let Some(detune) = detune_cents.filter(|c| c.is_finite()) else {
+        return curve;
+    };
+    let offset = libm::roundf(detune).clamp(-2400.0, 2400.0) as i16;
+    if offset == 0 {
+        return curve;
+    }
+    if curve.is_empty() {
+        return vec![(0, offset)];
+    }
+    for (_, cents) in &mut curve {
+        *cents = i32::from(*cents)
+            .saturating_add(i32::from(offset))
+            .clamp(-2400, 2400) as i16;
+    }
+    if curve[0].0 > 0 {
+        curve.insert(0, (0, offset));
+    }
+    curve
 }
 
 /// ⭐ 第五份报告 C-2：把一条音符的 `slide` 折进它的弯音曲线。
@@ -916,4 +943,125 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         drum_channel_overrides,
         markers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use yeban_model::{ClipContent, ClipPoolEntry, EntityId, LoopConfig, MidiNote, Op, samples};
+
+    #[test]
+    fn smf_export_merges_detune_cents_into_pitch_bend_and_roundtrips() {
+        let mut project = samples::filled_project();
+        let track_id = project
+            .tracks
+            .iter()
+            .find(|(id, t)| {
+                **id != project.master_bus_track_id && t.kind == yeban_model::TrackKind::Midi
+            })
+            .map(|(&id, _)| id)
+            .unwrap();
+        for t in project.tracks.values_mut() {
+            t.clips.clear();
+        }
+        let clip_id = EntityId::new();
+        let mut note = MidiNote::new(EntityId::new(), 0, 60, 960);
+        note.detune_cents = Some(22.0);
+        let mut note_wide = MidiNote::new(EntityId::new(), 960, 62, 960);
+        note_wide.detune_cents = Some(350.0);
+        note_wide.pitch_bend_curve = vec![(0, 0), (480, 100)];
+        let mut notes = BTreeMap::new();
+        notes.insert(note.id, note);
+        notes.insert(note_wide.id, note_wide);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "micro".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let placement_id = EntityId::new();
+        project.tracks.get_mut(&track_id).unwrap().clips.insert(
+            placement_id,
+            yeban_model::ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 1920,
+                offset_samples: None,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                solo: false,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        let exported = export_from_project(&project).expect("export_from_project");
+        assert!(
+            exported.tracks[0].bend_range_semitones >= 5,
+            "350+100=450 cents needs >= 5 st range, got {}",
+            exported.tracks[0].bend_range_semitones
+        );
+        let smf_bytes = exported.to_smf_bytes().expect("to_bytes");
+        let parsed = crate::midi::parse_smf(&smf_bytes).expect("parse_smf");
+        assert!(
+            !parsed.pitch_bends.is_empty(),
+            "detune_cents must emit SMF pitch bend events"
+        );
+        let mut dest = samples::filled_project();
+        let dest_track = dest
+            .tracks
+            .iter()
+            .find(|(id, t)| {
+                **id != dest.master_bus_track_id && t.kind == yeban_model::TrackKind::Midi
+            })
+            .map(|(&id, _)| id)
+            .unwrap();
+        dest.tracks.get_mut(&dest_track).unwrap().clips.clear();
+        let dest_clip = EntityId::new();
+        dest.clip_pool.insert(
+            dest_clip,
+            ClipPoolEntry {
+                id: dest_clip,
+                name: "in".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        );
+        let options = crate::import::MidiImportOptions {
+            track_id: Some(dest_track),
+            clip_id: Some(dest_clip),
+            ..crate::import::MidiImportOptions::default()
+        };
+        let plan =
+            crate::import::plan_midi_import(&dest, &parsed, &options).expect("plan_midi_import");
+        let bends: Vec<Vec<(u64, i16)>> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddNote { note, .. } => Some(note.pitch_bend_curve.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(bends.len(), 2);
+        assert!(
+            bends[0].iter().any(|&(_, c)| (c - 22).abs() <= 2),
+            "expected ~22 cents, got {:?}",
+            bends[0]
+        );
+        assert!(
+            bends[1].iter().any(|&(_, c)| (c - 350).abs() <= 3),
+            "expected ~350 cents, got {:?}",
+            bends[1]
+        );
+        assert!(
+            bends[1].iter().any(|&(_, c)| (c - 450).abs() <= 3),
+            "expected ~450 cents, got {:?}",
+            bends[1]
+        );
+    }
 }

@@ -774,7 +774,7 @@ pub fn describe(import: &MidiImport) -> Value {
             target: yeban_model::AutomationTarget::MidiCc { controller, .. },
             ..
         } = op
-            && !matches!(*controller, 7 | 10 | 11 | 64)
+            && !yeban_model::articulation::ALL_KNOWN_ENGINE_MIDI_CCS.contains(controller)
         {
             inert_ccs.insert(*controller);
         }

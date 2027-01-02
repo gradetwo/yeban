@@ -3754,22 +3754,44 @@ impl SynthEngine {
         self.slot_index(track).map(|index| self.slots[index].tone)
     }
 
+    /// 常量切片成员检查（供 const fn 与 yeban_model::articulation 单一真相源对齐）。
+    #[must_use]
+    const fn cc_slice_contains(slice: &[u8], controller: u8) -> bool {
+        let mut i = 0;
+        while i < slice.len() {
+            if slice[i] == controller {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
     /// 判断 MIDI CC 控制器编号是否被民族物理建模乐器（`yeban-folk`）原生消费。
     #[must_use]
     pub const fn is_folk_supported_midi_cc(controller: u8) -> bool {
-        matches!(controller, 1 | 2 | 5 | 11 | 20 | 64 | 68 | 74)
+        Self::cc_slice_contains(
+            yeban_model::articulation::FOLK_SUPPORTED_MIDI_CCS,
+            controller,
+        )
     }
 
     /// 判断 MIDI CC 控制器编号是否被模态物理建模乐器（`yeban-modal`）原生消费。
     #[must_use]
     pub const fn is_modal_supported_midi_cc(controller: u8) -> bool {
-        matches!(controller, 11 | 64)
+        Self::cc_slice_contains(
+            yeban_model::articulation::MODAL_SUPPORTED_MIDI_CCS,
+            controller,
+        )
     }
 
     /// 判断 MIDI CC 控制器编号是否被内置复音合成器（`PolySynth`）原生消费。
     #[must_use]
     pub const fn is_polysynth_supported_midi_cc(controller: u8) -> bool {
-        matches!(controller, 1 | 11 | 64 | 71 | 74)
+        Self::cc_slice_contains(
+            yeban_model::articulation::POLYSYNTH_SUPPORTED_MIDI_CCS,
+            controller,
+        )
     }
 
     /// 判断内置乐器参数名是否支持离线逐块自动化（大小写不敏感）。

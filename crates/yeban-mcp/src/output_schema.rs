@@ -937,6 +937,7 @@ fn render_request_roster() -> Value {
         ("targetLufs", json!({"type": ["number", "null"]})),
         ("targetRmsDb", json!({"type": ["number", "null"]})),
         ("masteringClipper", mastering_clipper_roster()),
+        ("masteringLimiter", mastering_limiter_roster()),
         ("targetToleranceLu", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
         ("path", json!({"type": ["string", "null"]})),
@@ -1150,6 +1151,18 @@ fn mastering_clipper_roster() -> Value {
     ])
 }
 
+/// 母带前瞻真峰值砖墙限幅器回显对象（5 键）。
+#[must_use]
+fn mastering_limiter_roster() -> Value {
+    nullable_roster(&[
+        ("thresholdDb", json!({"type": "number"})),
+        ("ceilingDb", json!({"type": "number"})),
+        ("releaseMs", json!({"type": "number"})),
+        ("lookahead", json!({"type": "number"})),
+        ("truePeak", json!({"type": "boolean"})),
+    ])
+}
+
 /// s31：`data.loudness`（17 键）。拼装点唯一（`LoudnessTarget::to_value`）。
 #[must_use]
 fn loudness_roster() -> Value {
@@ -1185,6 +1198,7 @@ fn loudness_roster() -> Value {
         ("beforeGainLufs", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
         ("masteringClipper", mastering_clipper_roster()),
+        ("masteringLimiter", mastering_limiter_roster()),
         ("crestReductionDb", json!({"type": ["number", "null"]})),
         (
             "reachableIntegratedLufs",

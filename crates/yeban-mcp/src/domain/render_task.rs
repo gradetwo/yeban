@@ -722,7 +722,10 @@ impl RenderGate {
     /// 与串行等价；需要实验性并发时单测/内部可显式 `RenderGate::new(n)`。
     #[must_use]
     pub fn default_limit() -> usize {
-        1
+        std::env::var("YEBAN_RENDER_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .map_or(1, |n| n.clamp(1, 8))
     }
 
     fn lock_inner(&self) -> MutexGuard<'_, GateInner> {

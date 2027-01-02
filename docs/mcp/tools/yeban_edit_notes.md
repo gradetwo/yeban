@@ -27,7 +27,7 @@
 | `gestureId` | `string` | 否 | —（说明未给） | 拖拽手势身份（T-FIX-2020313）：与 `gesturePhase` 同给且须 `autoMerge:true`。同 id 的多步 move 只预览施加、不写历史，end 时合成一次提案+合并提交（一步撤销整段拖拽），cancel 回滚全部预览。手势期间其它写调用（含保存）响亮拒绝，只读查询/渲染可看预览；约束：≤200 |
 | `gesturePhase` | `string` | 否 | —（说明未给） | 手势阶段：`move`（带非空 ops 或 placement move，预览累积）/ `end`（可带最后一步 ops/placement 或空 ops，一次记账；净位移为零不写历史）/ `cancel`（不带 ops/placement，回滚预览） |
 
-## `ops[].kind` 分支（`ops.items.oneOf`，64 个）
+## `ops[].kind` 分支（`ops.items.oneOf`，65 个）
 
 > 源自 `schemas/mcp-tools.schema.json`（注册表源码只有顶层参数，逐 kind 形状在 Schema 里）。`kind` 取下列常量之一；未列出 ⇒ `INVALID_PARAMETER_RANGE`。「必填键」省略即缺字段 ⇒ `INVALID_PARAMETER_RANGE`；括号内为类型/值域。
 
@@ -43,6 +43,7 @@
 | `setNoteExpression` | `noteId`（string，长度 26–26）、`probability`（number\|null，0–1）、`ratchet`（integer\|null，1–16）、`microTimingTicks`（integer\|null，-240–240） | —（无） | 拒绝 |
 | `setNotePitchShape` | `noteId`（string，长度 26–26）、`newPitchBendCurve`（array）、`newSlide`（—） | —（无） | 拒绝 |
 | `setPitchBendPoint` | `noteId`（string，长度 26–26）、`tick`（integer，≥0）、`cents`（integer\|null，-1200–1200） | —（无） | 拒绝 |
+| `setNoteDetune` | `noteId`（string，长度 26–26）、`detuneCents`（number\|null，-1200–1200） | —（无） | 拒绝 |
 | `transposeClip` | `deltaPitch`（integer，-128–127） | —（无） | 拒绝 |
 | `quantizeClip` | `gridTicks`（integer，≥1） | `strengthPermille`（integer，0–1000） | 拒绝 |
 | `invertClip` | —（无） | `axisPitch`（integer，0–127） | 拒绝 |

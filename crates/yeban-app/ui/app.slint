@@ -2827,6 +2827,7 @@ export component MainWindow inherits Window {
                     eq-curve-svg: root.eq-curve-svg;
                     comp-curve-svg: root.comp-curve-svg;
                     switch-tab(t) => { root.left-panel-tab = t; }
+                    open-preset-library() => { root.open-preset-library(); }
                     key-action(text, shift, control, alt, meta) => {
                         return root.key-action(text, shift, control, alt, meta);
                     }
