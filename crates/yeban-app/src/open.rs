@@ -1059,6 +1059,48 @@ const PROPOSALS_DISPOSITION_UNSAVED_DETAIL_IN: [&str; 9] = [
     "Entscheidungen zum Annehmen/Ablehnen von Vorschlägen sind noch nicht gespeichert: Sie werden erst beim Speichern geschrieben; Verwerfen der Änderungen verliert sie.",
 ];
 
+/// GUI 导出未合并提案披露（T-FIX-2020952 / ISS-MYBBCK88-C0FE95）：
+/// `{1}` = 未合并提案个数。导出只渲染主分支、提案不包含在内，必须在
+/// 预检 / 完成 / 取消时明确披露个数与处置入口，与 MCP
+/// `render_master` 的 pendingProposals 警告同口径。无提案返回 `None`
+/// （不误报）。九语与 [`Language::ALL`] 同序。
+const EXPORT_PENDING_PROPOSALS_WARNING_IN: [&str; 9] = [
+    "警告：有 {1} 条未合并提案未包含在本次导出中，本次仅导出主分支；请先到提案抽屉采纳或放弃，合并后重新导出。",
+    "Warning: {1} unmerged proposal(s) are not included in this export; only the main branch is exported. Accept or reject them in the proposals drawer first, then export again after merging.",
+    "Avertissement : {1} proposition(s) non fusionnée(s) ne sont pas incluses dans cet export ; seule la branche principale est exportée. Acceptez-les ou rejetez-les d'abord dans le tiroir des propositions, puis réexportez après fusion.",
+    "Advertencia: {1} propuesta(s) sin fusionar no se incluyen en esta exportación; solo se exporta la rama principal. Acéptalas o recházalas primero en el cajón de propuestas y vuelve a exportar tras fusionarlas.",
+    "Aviso: {1} proposta(s) não mesclada(s) não estão incluídas nesta exportação; apenas a branch principal é exportada. Aceite ou rejeite primeiro na gaveta de propostas e exporte novamente após mesclar.",
+    "警告：未マージの提案が {1} 件、今回のエクスポートに含まれていません。メインブランチのみがエクスポートされます。先に提案ドロワーで採用または破棄し、マージ後に再エクスポートしてください。",
+    "경고: 병합되지 않은 제안 {1}개가 이번 내보내기에 포함되지 않았습니다. 메인 브랜치만 내보냅니다. 먼저 제안 서랍에서 채택하거나 포기한 뒤 병합 후 다시 내보내세요.",
+    "Предупреждение: {1} неслитых предложений не включено в этот экспорт; экспортируется только главная ветка. Сначала примите или отклоните их в панели предложений, затем экспортируйте снова после объединения.",
+    "Warnung: {1} nicht zusammengeführte Vorschläge sind in diesem Export nicht enthalten; exportiert wird nur der Hauptzweig. Nehmen Sie sie zuerst in der Vorschlags-Schublade an oder lehnen Sie sie ab und exportieren Sie nach dem Zusammenführen erneut.",
+];
+
+/// GUI 导出（WAV 对话框全格式同路径）的未合并提案警告：个数 + 仅主分支
+/// + 处置入口。`count == 0` 返回 `None`。
+#[must_use]
+pub fn export_pending_proposals_warning(count: usize, lang: Language) -> Option<String> {
+    if count == 0 {
+        return None;
+    }
+    Some(fill(
+        EXPORT_PENDING_PROPOSALS_WARNING_IN[language_index(lang)],
+        &[&count.to_string()],
+    ))
+}
+
+/// 把未合并提案警告拼到一行导出披露文案后（预检行 / 完成与取消 toast
+/// 共用同一拼装点）：无提案原样返回；原行为空时警告独立成行（覆盖取消
+/// 清空预检/结果行后仍须披露）。
+#[must_use]
+pub fn append_export_pending_warning(line: &str, count: usize, lang: Language) -> String {
+    match export_pending_proposals_warning(count, lang) {
+        None => line.to_owned(),
+        Some(warning) if line.is_empty() => warning,
+        Some(warning) => format!("{line} · {warning}"),
+    }
+}
+
 /// 容器提案段里的未合并提案 ID 清单（段内顺序；无段/坏段返回空）。
 #[must_use]
 pub fn pending_proposal_ids(proposals: Option<&[u8]>) -> Vec<String> {
@@ -1211,6 +1253,37 @@ mod tests {
                 .is_none()
         );
         assert!(pending_proposals_notice(Some(b"{"), Language::EnUs).is_none());
+    }
+
+    /// T-FIX-2020952：GUI 导出 pending 披露 count=0 不出现、1/多条带个数
+    /// 与仅主分支说明，九语均非空且含个数。
+    #[test]
+    fn export_pending_proposals_warning_discloses_count_main_branch_only() {
+        for lang in Language::ALL {
+            assert!(export_pending_proposals_warning(0, lang).is_none());
+            for count in [1_usize, 3] {
+                let text = export_pending_proposals_warning(count, lang)
+                    .expect("pending warning for count > 0");
+                assert!(text.contains(&count.to_string()), "{lang:?}: {text}");
+            }
+        }
+        let zh = export_pending_proposals_warning(1, Language::ZhCn).expect("zh warning");
+        assert!(zh.contains("1 条未合并提案"), "{zh}");
+        assert!(zh.contains("仅导出主分支"), "{zh}");
+        assert!(zh.contains("提案抽屉"), "{zh}");
+        let en = export_pending_proposals_warning(3, Language::EnUs).expect("en warning");
+        assert!(en.contains("3 unmerged proposal(s)"), "{en}");
+        assert!(en.contains("only the main branch"), "{en}");
+        // 拼装点：count=0 原样、完成/取消行带警告、空行警告独立成行。
+        assert_eq!(
+            append_export_pending_warning("done", 0, Language::EnUs),
+            "done"
+        );
+        let done = append_export_pending_warning("done", 2, Language::EnUs);
+        assert!(done.starts_with("done · "), "{done}");
+        assert!(done.contains("2 unmerged proposal(s)"), "{done}");
+        let cancelled = append_export_pending_warning("", 1, Language::ZhCn);
+        assert!(cancelled.contains("1 条未合并提案"), "{cancelled}");
     }
 
     /// T-FIX-2020616：未保存确认对话框须披露 pending 个数与 ID；

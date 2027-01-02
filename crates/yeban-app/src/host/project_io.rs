@@ -12403,6 +12403,10 @@ pub(super) struct ExportWavDisclosure {
     pub(super) preflight: ExportPreflightLine,
     pub(super) measurement: ExportMeasurementLine,
     pub(super) result: ExportResultLine,
+    /// 打开弹窗 / 预检 / 导出启动时捕获的未合并提案个数（T-FIX-2020952）：
+    /// 导出只含主分支，个数 > 0 时预检行全程（预检/导出中/完成/取消）
+    /// 附带披露；导出中途合并提案不抹掉本次未包含的事实。
+    pub(super) pending_proposals: usize,
     /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
     pub(super) sections: Option<Vec<ExportSectionOption>>,
 }
@@ -12782,7 +12786,14 @@ impl ExportWavDisclosure {
     /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
     pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
         ui.set_export_wav_range_readout(self.range.render(lang).into());
-        ui.set_export_wav_preflight(self.preflight.render(lang).into());
+        ui.set_export_wav_preflight(
+            crate::open::append_export_pending_warning(
+                &self.preflight.render(lang),
+                self.pending_proposals,
+                lang,
+            )
+            .into(),
+        );
         ui.set_export_wav_measurement(self.measurement.render(lang).into());
         ui.set_export_wav_result(self.result.render(lang).into());
     }
@@ -12804,6 +12815,32 @@ pub(super) fn update_export_wav_disclosure(
         update(&mut disclosure);
         disclosure.render_into(ui, super::current_language());
     });
+}
+
+/// 当前未合并提案个数（与状态栏保存格 / 提案抽屉同源的唯一计数）。
+pub(super) fn pending_proposal_count_snapshot() -> usize {
+    SAVE_STATUS_PENDING_PROPOSALS.with(std::cell::Cell::get)
+}
+
+/// 导出披露用的未合并提案个数：抽屉同步计数与工程提案段计数取大，
+/// 任一面尚未刷新都不得把已有提案报成 0（零披露正是本任务的缺陷）。
+pub(super) fn export_pending_proposal_count(port: Option<&UndoPort>) -> usize {
+    let segment = port.map_or(0, |port| {
+        crate::open::pending_proposal_count(port.proposals().as_deref())
+    });
+    segment.max(pending_proposal_count_snapshot())
+}
+
+/// 捕获当前未合并提案个数进导出披露并重渲染（打开弹窗 / 预检调度 /
+/// 导出启动时调用；导出在飞时不再刷新，保留启动捕获）。
+pub(super) fn capture_export_pending_proposals(ui: &MainWindow, port: Option<&UndoPort>) {
+    let count = export_pending_proposal_count(port);
+    update_export_wav_disclosure(ui, |disclosure| disclosure.pending_proposals = count);
+}
+
+/// 导出披露里捕获的未合并提案个数（完成 / 取消 toast 拼装用）。
+pub(super) fn captured_export_pending_proposals() -> usize {
+    EXPORT_WAV_DISCLOSURE.with(|slot| slot.borrow().pending_proposals)
 }
 
 /// 仅更新范围读数（范围控件变动时调用，其余三行保持原事实）。

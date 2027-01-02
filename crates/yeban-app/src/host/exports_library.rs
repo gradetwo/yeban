@@ -7008,6 +7008,8 @@ fn schedule_export_preflight(
     if wav_export_in_flight() {
         return;
     }
+    // T-FIX-2020952：预检调度即刷新未合并提案披露（导出只含主分支）。
+    capture_export_pending_proposals(ui, port.map(|port| &**port));
     let Some(port) = port else {
         return;
     };
@@ -7305,6 +7307,9 @@ pub fn wire_module_actions_with_shared(
                 disclosure.preflight = preflight;
                 disclosure.measurement = ExportMeasurementLine::NotYet;
                 disclosure.result = ExportResultLine::Empty;
+                // T-FIX-2020952：打开即披露未合并提案（本次仅导出主分支）。
+                disclosure.pending_proposals =
+                    export_pending_proposal_count(port_for_seed.as_deref());
             });
             ui.set_export_wav_has_output(false);
             ui.set_export_wav_exporting(wav_export_in_flight());
@@ -7587,6 +7592,9 @@ pub fn wire_module_actions_with_shared(
         let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_export_wav(move || {
             let ui = upgrade_ui!(weak);
+            // T-FIX-2020952：导出启动捕获未合并提案个数，终局 toast 与
+            // 对话框披露同一事实（中途合并/新增不改写本次未包含口径）。
+            capture_export_pending_proposals(&ui, port.as_deref());
             let started = std::time::Instant::now();
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
@@ -8326,7 +8334,12 @@ pub fn wire_module_actions_with_shared(
                         &clipping_warning,
                     );
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            captured_export_pending_proposals(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     if cancelled {
                         // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
@@ -8335,10 +8348,12 @@ pub fn wire_module_actions_with_shared(
                         // 回执落盘（ok=true）已先 dismiss 旧错误 toast 并补显
                         // 待补显槽，此处 notify 必落可见槽；取消提示若在待补显
                         // 槽也被终局文案覆盖，不会再被回放。
-                        report_export_success(
-                            &ui,
+                        let cancelled_line = crate::open::append_export_pending_warning(
                             &crate::tr!("WAV 导出已取消（未写入目标文件）"),
+                            captured_export_pending_proposals(),
+                            current_language(),
                         );
+                        report_export_success(&ui, &cancelled_line);
                     }
                     module_trace("export-wav", started, &receipt);
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
@@ -8489,7 +8504,14 @@ pub fn wire_module_actions_with_shared(
                     MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-midi", started, &receipt);
                 });
@@ -8613,7 +8635,14 @@ pub fn wire_module_actions_with_shared(
                 let _ = weak2.upgrade_in_event_loop(move |ui| {
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-als", started, &receipt);
                 });
@@ -8699,7 +8728,14 @@ pub fn wire_module_actions_with_shared(
                 let _ = weak2.upgrade_in_event_loop(move |ui| {
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-logic", started, &receipt);
                 });
