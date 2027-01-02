@@ -3,8 +3,8 @@
 use serde_json::{Map, Value, json};
 
 use yeban_model::music::{
-    MICRO_TIMING_MAX_ABS, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX, PITCH_BEND_CENTS_MAX_ABS,
-    PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
+    MICRO_TIMING_MAX_ABS, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX, NOTE_DETUNE_CENTS_MAX_ABS,
+    PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
 };
 use yeban_model::project::{MAX_BPM, MAX_TIMELINE_TICK, MIN_BPM};
 
@@ -328,6 +328,12 @@ fn note_object() -> Value {
                     "maxLength": yeban_model::project::MAX_NOTE_PHONEME_BYTES,
                 },
                 "description": "音素序列（可选，字符串数组；缺省 = 空 = 无音素；最多 64 项，每项按 UTF-8 字节最多 64 字节）",
+            },
+            "detuneCents": {
+                "type": ["number", "null"],
+                "minimum": -NOTE_DETUNE_CENTS_MAX_ABS,
+                "maximum": NOTE_DETUNE_CENTS_MAX_ABS,
+                "description": "逐音微分音偏移（可选，音分 ±1200；null 或省略 = 0 音分，标准 12-TET）",
             },
         },
         "additionalProperties": false,
@@ -691,6 +697,22 @@ pub fn ops_items() -> Value {
                         "minimum": -PITCH_BEND_CENTS_MAX_ABS,
                         "maximum": PITCH_BEND_CENTS_MAX_ABS,
                         "description": "音分 ±1200；null = 删除该 tick 的点",
+                    },
+                }),
+                true,
+            ),
+            op(
+                "setNoteDetune",
+                "设置或清空单个音符的逐音微分音偏移（`detuneCents` ∈ ±1200 音分，`null` = 清空 / 恢复标准 12-TET）。适合纯律/三分损益/微分音定弦，无需借用常量弯音曲线",
+                &["kind", "noteId", "detuneCents"],
+                json!({
+                    "kind": kind("setNoteDetune"),
+                    "noteId": id("目标音符身份"),
+                    "detuneCents": {
+                        "type": ["number", "null"],
+                        "minimum": -NOTE_DETUNE_CENTS_MAX_ABS,
+                        "maximum": NOTE_DETUNE_CENTS_MAX_ABS,
+                        "description": "逐音微分音偏移（音分 ±1200；null = 清空）",
                     },
                 }),
                 true,

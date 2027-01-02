@@ -10156,7 +10156,8 @@ fn build_source(
                                 "pluginId": binding.class,
                             }),
                         )
-                    })?,
+                    })?
+                    .with_cc(project, sample_rate),
                 )
             }
             None => None,

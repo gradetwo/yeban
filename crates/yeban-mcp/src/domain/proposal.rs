@@ -399,6 +399,19 @@ impl Proposal {
                 insert_opt_value(&mut map, "oldCents", *old_cents);
                 insert_opt_value(&mut map, "newCents", *new_cents);
             }
+            Op::SetNoteDetune {
+                track_id,
+                clip_id,
+                note_id,
+                old_detune_cents,
+                new_detune_cents,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_opt_value(&mut map, "oldDetuneCents", *old_detune_cents);
+                insert_opt_value(&mut map, "newDetuneCents", *new_detune_cents);
+            }
             Op::AddClipPlacement {
                 track_id,
                 placement,

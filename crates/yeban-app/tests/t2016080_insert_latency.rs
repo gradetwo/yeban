@@ -43,6 +43,7 @@ fn measure_insert_eq_and_reverb() {
                 pitch_bend_curve: Vec::new(),
                 syllable: None,
                 phonemes: Vec::new(),
+                detune_cents: None,
             },
         );
     }

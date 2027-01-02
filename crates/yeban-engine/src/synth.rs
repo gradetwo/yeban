@@ -1275,6 +1275,8 @@ pub struct ScheduledNote {
     pitch_shape: u16,
     /// 构造期预计算的“更早开始且尚未结束”的音符数（`trigger=first`/`legato` O(1) 读取）。
     held_before: u32,
+    /// 逐音微分音偏移（音分；`0.0` = 标准 12-TET，供 SFZ 与下游读数）。
+    detune_cents: f32,
 }
 
 impl ScheduledNote {
@@ -1299,6 +1301,7 @@ impl ScheduledNote {
             gain,
             pitch_shape: NO_PITCH_SHAPE,
             held_before: 0,
+            detune_cents: 0.0,
         }
     }
 
@@ -1326,6 +1329,23 @@ impl ScheduledNote {
     #[must_use]
     pub const fn pitch_shape(&self) -> u16 {
         self.pitch_shape
+    }
+
+    /// 挂一个逐音微分音偏移（音分；由 [`crate::snapshot`] 投影调用）。
+    #[must_use]
+    pub fn with_detune_cents(mut self, detune_cents: f32) -> Self {
+        self.detune_cents = if detune_cents.is_finite() {
+            detune_cents
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// 逐音微分音偏移（音分）。
+    #[must_use]
+    pub const fn detune_cents(&self) -> f32 {
+        self.detune_cents
     }
 
     /// 起点（绝对样本位置）。
@@ -1756,6 +1776,10 @@ struct ModalVoicePool {
     retiring: Option<(ModalVoice, f32, u16)>,
     /// 偷音时退出的旧 72 字节立体声共振体（128 采样平滑淡出，零分配防咔哒）。
     retiring_law: Option<(ModalInstrumentVoice, f32, u16)>,
+    /// MIDI CC11 表情增益目标（`0.0..=1.0`，缺省 `1.0`）。
+    cc_expression: f32,
+    /// MIDI CC11 表情增益平滑状态。
+    cc_expression_smooth: f32,
     dirty: bool,
 }
 
@@ -1787,6 +1811,8 @@ impl ModalVoicePool {
             mpe_bend_cents: 0.0,
             retiring: None,
             retiring_law: None,
+            cc_expression: 1.0,
+            cc_expression_smooth: 1.0,
             dirty: false,
         }
     }
@@ -1810,6 +1836,12 @@ impl ModalVoicePool {
     #[inline]
     fn total_live_bend_cents(&self) -> f32 {
         (self.live_bend_cents + self.mpe_bend_cents).clamp(-4800.0, 4800.0)
+    }
+
+    fn set_cc(&mut self, cc: u8, value: u8) {
+        if cc == 11 {
+            self.cc_expression = (f32::from(value.min(127)) / 127.0).clamp(0.0, 1.0);
+        }
     }
 
     const fn armed(&self) -> bool {
@@ -2060,9 +2092,7 @@ impl ModalVoicePool {
                     slot.law_voice.set_pitch_bend_cents(live_bend);
                 }
                 for (i, sample) in out[..split].iter_mut().enumerate() {
-                    if let Some(probe) = active_probe
-                        && (i & 15) == 0
-                    {
+                    if let Some(probe) = active_probe {
                         let local = position
                             .saturating_add(i as u64)
                             .saturating_sub(slot.start_sample);
@@ -2077,9 +2107,7 @@ impl ModalVoicePool {
                     let mut tail_max = 0.0_f32;
                     for (offset, sample) in out[split..].iter_mut().enumerate() {
                         let i = split + offset;
-                        if let Some(probe) = active_probe
-                            && (i & 15) == 0
-                        {
+                        if let Some(probe) = active_probe {
                             let local = position
                                 .saturating_add(i as u64)
                                 .saturating_sub(slot.start_sample);
@@ -2108,17 +2136,13 @@ impl ModalVoicePool {
                 }
                 if split > 0 {
                     if let Some(probe) = active_probe {
-                        let mut i = 0usize;
-                        while i < split {
-                            let chunk_end = (i + 16).min(split);
+                        for (i, sample) in out[..split].iter_mut().enumerate() {
                             let local = position
                                 .saturating_add(i as u64)
                                 .saturating_sub(slot.start_sample);
                             slot.voice
                                 .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
-                            slot.voice
-                                .process_block_add(&mut out[i..chunk_end], slot.gain);
-                            i = chunk_end;
+                            *sample += slot.voice.process() * slot.gain;
                         }
                     } else {
                         slot.voice.process_block_add(&mut out[..split], slot.gain);
@@ -2128,19 +2152,16 @@ impl ModalVoicePool {
                     slot.voice.note_off();
                     let tail_max = if let Some(probe) = active_probe {
                         let mut tmax = 0.0_f32;
-                        let mut i = split;
-                        while i < len {
-                            let chunk_end = (i + 16).min(len);
+                        for (offset, sample) in out[split..].iter_mut().enumerate() {
+                            let i = split + offset;
                             let local = position
                                 .saturating_add(i as u64)
                                 .saturating_sub(slot.start_sample);
                             slot.voice
                                 .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
-                            tmax = tmax.max(
-                                slot.voice
-                                    .process_block_add(&mut out[i..chunk_end], slot.gain),
-                            );
-                            i = chunk_end;
+                            let m = slot.voice.process() * slot.gain;
+                            tmax = tmax.max(m.abs());
+                            *sample += m;
                         }
                         tmax
                     } else {
@@ -2158,6 +2179,17 @@ impl ModalVoicePool {
                     }
                 }
             }
+        }
+        if (self.cc_expression - 1.0).abs() > 1e-5 || (self.cc_expression_smooth - 1.0).abs() > 1e-5
+        {
+            let alpha = 1.0 - libm::expf(-1.0 / (0.005 * self.sample_rate).max(1.0));
+            let target = self.cc_expression;
+            let mut smooth = self.cc_expression_smooth;
+            for sample in out.iter_mut() {
+                smooth += (target - smooth) * alpha;
+                *sample *= smooth;
+            }
+            self.cc_expression_smooth = smooth;
         }
     }
 
@@ -2218,9 +2250,7 @@ impl ModalVoicePool {
                     slot.law_voice.set_pitch_bend_cents(live_bend);
                 }
                 for i in 0..split {
-                    if let Some(probe) = active_probe
-                        && (i & 15) == 0
-                    {
+                    if let Some(probe) = active_probe {
                         let local = position
                             .saturating_add(i as u64)
                             .saturating_sub(slot.start_sample);
@@ -2235,9 +2265,7 @@ impl ModalVoicePool {
                     slot.law_voice.note_off();
                     let mut tail_max = 0.0_f32;
                     for i in split..len {
-                        if let Some(probe) = active_probe
-                            && (i & 15) == 0
-                        {
+                        if let Some(probe) = active_probe {
                             let local = position
                                 .saturating_add(i as u64)
                                 .saturating_sub(slot.start_sample);
@@ -2267,9 +2295,7 @@ impl ModalVoicePool {
                     slot.voice.set_pitch_bend_cents(live_bend);
                 }
                 for i in 0..split {
-                    if let Some(probe) = active_probe
-                        && (i & 15) == 0
-                    {
+                    if let Some(probe) = active_probe {
                         let local = position
                             .saturating_add(i as u64)
                             .saturating_sub(slot.start_sample);
@@ -2284,9 +2310,7 @@ impl ModalVoicePool {
                     slot.voice.note_off();
                     let mut tail_max = 0.0_f32;
                     for i in split..len {
-                        if let Some(probe) = active_probe
-                            && (i & 15) == 0
-                        {
+                        if let Some(probe) = active_probe {
                             let local = position
                                 .saturating_add(i as u64)
                                 .saturating_sub(slot.start_sample);
@@ -2310,6 +2334,18 @@ impl ModalVoicePool {
                     }
                 }
             }
+        }
+        if (self.cc_expression - 1.0).abs() > 1e-5 || (self.cc_expression_smooth - 1.0).abs() > 1e-5
+        {
+            let alpha = 1.0 - libm::expf(-1.0 / (0.005 * self.sample_rate).max(1.0));
+            let target = self.cc_expression;
+            let mut smooth = self.cc_expression_smooth;
+            for i in 0..len {
+                smooth += (target - smooth) * alpha;
+                out_l[i] *= smooth;
+                out_r[i] *= smooth;
+            }
+            self.cc_expression_smooth = smooth;
         }
     }
 }
@@ -2560,9 +2596,7 @@ impl FolkVoiceChannel {
                 .set_pitch_bend_cents(self.total_live_bend_cents());
         }
         for i in 0..n {
-            if let Some(probe) = active_probe
-                && (i & 15) == 0
-            {
+            if let Some(probe) = active_probe {
                 let local = position
                     .saturating_add(i as u64)
                     .saturating_sub(self.start_sample);
@@ -2602,9 +2636,7 @@ impl FolkVoiceChannel {
                 .set_pitch_bend_cents(self.total_live_bend_cents());
         }
         for (i, sample) in out.iter_mut().enumerate() {
-            if let Some(probe) = active_probe
-                && (i & 15) == 0
-            {
+            if let Some(probe) = active_probe {
                 let local = position
                     .saturating_add(i as u64)
                     .saturating_sub(self.start_sample);
@@ -3420,6 +3452,10 @@ impl SynthEngine {
         self.slots[index].cc_values[cc_idx] = quantized;
         if self.slots[index].folk.armed() {
             self.slots[index].folk.set_cc(cc_idx as u8, quantized);
+        } else if self.slots[index].modal.armed() {
+            self.slots[index].modal.set_cc(cc_idx as u8, quantized);
+        } else if sfz.is_none() && self.drum_slots[index].is_none() {
+            self.slots[index].synth.set_midi_cc(cc_idx as u8, quantized);
         }
         if cc_idx == 64 {
             let _ = self.set_sustain_pedal(track, quantized >= 64, sfz);
@@ -3722,6 +3758,18 @@ impl SynthEngine {
     #[must_use]
     pub const fn is_folk_supported_midi_cc(controller: u8) -> bool {
         matches!(controller, 1 | 2 | 5 | 11 | 20 | 64 | 68 | 74)
+    }
+
+    /// 判断 MIDI CC 控制器编号是否被模态物理建模乐器（`yeban-modal`）原生消费。
+    #[must_use]
+    pub const fn is_modal_supported_midi_cc(controller: u8) -> bool {
+        matches!(controller, 11 | 64)
+    }
+
+    /// 判断 MIDI CC 控制器编号是否被内置复音合成器（`PolySynth`）原生消费。
+    #[must_use]
+    pub const fn is_polysynth_supported_midi_cc(controller: u8) -> bool {
+        matches!(controller, 1 | 11 | 64 | 71 | 74)
     }
 
     /// 判断内置乐器参数名是否支持离线逐块自动化（大小写不敏感）。
@@ -4836,7 +4884,7 @@ fn render_slot_core(
                             schedule.track_gain(),
                             cc,
                             note.pitch_shape,
-                            schedule.tune_cents(),
+                            schedule.tune_cents() + note.detune_cents(),
                         ) > 0
                     {
                         notes_triggered = notes_triggered.saturating_add(1);
@@ -4914,7 +4962,7 @@ fn render_slot_core(
                                 schedule.track_gain(),
                                 cc,
                                 note.pitch_shape,
-                                schedule.tune_cents(),
+                                schedule.tune_cents() + note.detune_cents(),
                             ) > 0
                             {
                                 notes_triggered = notes_triggered.saturating_add(1);
@@ -4933,7 +4981,7 @@ fn render_slot_core(
                                 schedule.track_gain(),
                                 cc,
                                 note.pitch_shape,
-                                schedule.tune_cents(),
+                                schedule.tune_cents() + note.detune_cents(),
                             ) > 0
                             {
                                 notes_triggered = notes_triggered.saturating_add(1);
@@ -5454,6 +5502,7 @@ mod timbre_law_engine_tests {
             gain: 0.85,
             pitch_shape: NO_PITCH_SHAPE,
             held_before: 0,
+            detune_cents: 0.0,
         };
         let sched = NoteSchedule {
             notes: Some(std::sync::Arc::from(vec![note])),

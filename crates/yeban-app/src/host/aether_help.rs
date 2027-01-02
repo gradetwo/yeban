@@ -3565,6 +3565,7 @@ pub fn wire_aether_actions(
                                             pitch_bend_curve: Vec::new(),
                                             syllable: None,
                                             phonemes: Vec::new(),
+                                            detune_cents: None,
                                         },
                                     );
                                 }

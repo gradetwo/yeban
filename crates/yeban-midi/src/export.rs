@@ -414,6 +414,7 @@ fn build_export_track_notes(
                         pitch_bend_curve: pitch_bend_curve.clone(),
                         syllable: note.syllable.clone(),
                         phonemes: note.phonemes.clone(),
+                        detune_cents: note.detune_cents,
                     });
                 }
             } else {
@@ -439,6 +440,7 @@ fn build_export_track_notes(
                     pitch_bend_curve,
                     syllable: note.syllable.clone(),
                     phonemes: note.phonemes.clone(),
+                    detune_cents: note.detune_cents,
                 });
             }
         }

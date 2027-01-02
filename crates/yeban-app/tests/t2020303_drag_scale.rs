@@ -40,6 +40,7 @@ fn dense_project() -> yeban_model::YebanProjectV1 {
                         pitch_bend_curve: Vec::new(),
                         syllable: None,
                         phonemes: Vec::new(),
+                        detune_cents: None,
                     },
                 );
             }

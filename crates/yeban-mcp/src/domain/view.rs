@@ -872,7 +872,7 @@ fn clip_pool_full_filtered(
                 returned_notes += take_len;
                 if query.compact {
                     for (_, note) in &slice_vec {
-                        let fields: [(&'static str, bool); 8] = [
+                        let fields: [(&'static str, bool); 9] = [
                             ("channel", note.channel.is_some()),
                             ("probability", note.probability.is_some()),
                             ("ratchet", note.ratchet.is_some()),
@@ -881,6 +881,7 @@ fn clip_pool_full_filtered(
                             ("pitchBendCurve", !note.pitch_bend_curve.is_empty()),
                             ("syllable", note.syllable.is_some()),
                             ("phonemes", !note.phonemes.is_empty()),
+                            ("detuneCents", note.detune_cents.is_some()),
                         ];
                         let mut note_has_omitted = false;
                         for (name, present) in fields {
@@ -2991,6 +2992,7 @@ mod selector_tests {
                     pitch_bend_curve: Vec::new(),
                     syllable: None,
                     phonemes: Vec::new(),
+                    detune_cents: None,
                 },
             );
         }

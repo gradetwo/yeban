@@ -680,56 +680,6 @@ impl AudioSource for EngineTrackSource {
                 engine.set_track_tone_param(track, name, value);
             });
         }
-        // 非 SFZ 轨（如 yeban-folk）按块尾帧求值 CC，确保与本块内同 tick 音符
-        // 对齐的 CC20/CC64/CC68 阶跃一定先于该音符触发进入声部状态。
-        let cc_eval_frame = if sfz.is_some() {
-            context.first_frame
-        } else {
-            context
-                .first_frame
-                .saturating_add(frames.saturating_sub(1) as u64)
-        };
-        let cc_table = self.cc.as_mut().and_then(|cc| cc.table_at(cc_eval_frame));
-        if let Some(table) = cc_table {
-            let prev = self.prev_cc.replace(table);
-            if let Some(prev) = prev
-                && let Some(plan) = sfz
-            {
-                let probe =
-                    |controller: u8| table.get(usize::from(controller)).copied().unwrap_or(0);
-                for controller in 0..128u8 {
-                    let old = prev[usize::from(controller)];
-                    let new = table[usize::from(controller)];
-                    if old != new {
-                        self.engine.trigger_cc(
-                            self.track,
-                            plan,
-                            controller,
-                            old,
-                            new,
-                            Some(&probe),
-                            true,
-                        );
-                    }
-                }
-            } else if sfz.is_none()
-                && let Some(cc_probe) = self.cc.as_ref()
-            {
-                for controller in cc_probe.active_controllers() {
-                    let new = table[usize::from(controller)];
-                    let cached = &mut self.prev_folk_cc[usize::from(controller)];
-                    if *cached != Some(new) {
-                        *cached = Some(new);
-                        let _ =
-                            self.engine
-                                .set_track_cc(self.track, controller, f32::from(new), None);
-                    }
-                }
-            }
-        } else {
-            self.prev_cc = None;
-            self.prev_folk_cc = [None; 128];
-        }
         let source_panned = channels == 2
             && sfz.is_some_and(|plan| {
                 plan.regions_with_pan() > 0
@@ -737,65 +687,149 @@ impl AudioSource for EngineTrackSource {
                     || plan.has_multichannel_samples()
                     || plan.has_effect_buses()
             });
-        if source_panned {
-            const CHUNK: usize = 128;
+        // 非 SFZ 轨（folk / modal / PolySynth）带 CC 泳道时按 32 帧（@48kHz ≈ 0.67 ms）
+        // 子块求值并下发 CC，消除 128 帧大块阶梯感并保证同 tick CC 先于音符生效。
+        if sfz.is_none() && self.cc.is_some() {
+            const CC_SUB_CHUNK: usize = 32;
             let mut done = 0usize;
             while done < frames {
-                let count = (frames - done).min(CHUNK);
-                let mut left = [0.0f32; CHUNK];
-                let mut right = [0.0f32; CHUNK];
-                match cc_table {
-                    Some(table) => {
-                        let probe = |controller: u8| {
-                            table.get(usize::from(controller)).copied().unwrap_or(0)
-                        };
-                        self.engine.render_track_stereo_with_cc(
-                            self.track,
-                            self.schedule.as_ref(),
-                            sfz,
-                            &mut left[..count],
-                            &mut right[..count],
-                            Some(&probe),
-                        );
+                let count = (frames - done).min(CC_SUB_CHUNK);
+                let sub_eval_frame = context
+                    .first_frame
+                    .saturating_add((done + count.saturating_sub(1)) as u64);
+                let sub_table = self.cc.as_mut().and_then(|cc| cc.table_at(sub_eval_frame));
+                if let Some(table) = sub_table
+                    && let Some(cc_probe) = self.cc.as_ref()
+                {
+                    self.prev_cc = Some(table);
+                    for controller in cc_probe.active_controllers() {
+                        let new = table[usize::from(controller)];
+                        let cached = &mut self.prev_folk_cc[usize::from(controller)];
+                        if *cached != Some(new) {
+                            *cached = Some(new);
+                            let _ = self.engine.set_track_cc(
+                                self.track,
+                                controller,
+                                f32::from(new),
+                                None,
+                            );
+                        }
                     }
-                    None => self.engine.render_track_stereo(
-                        self.track,
-                        self.schedule.as_ref(),
-                        sfz,
-                        &mut left[..count],
-                        &mut right[..count],
-                    ),
-                }
-                let (gain_l, gain_r) = self.pan;
-                for index in 0..count {
-                    let base = (done + index) * channels;
-                    out[base] = left[index] * gain_l;
-                    out[base + 1] = right[index] * gain_r;
-                }
-                done += count;
-            }
-        } else {
-            match cc_table {
-                Some(table) => {
                     let probe =
                         |controller: u8| table.get(usize::from(controller)).copied().unwrap_or(0);
                     self.engine.render_track_with_cc(
                         self.track,
                         self.schedule.as_ref(),
-                        sfz,
-                        &mut self.mono[..frames],
+                        None,
+                        &mut self.mono[done..done + count],
                         Some(&probe),
                     );
+                } else {
+                    self.prev_cc = None;
+                    self.prev_folk_cc = [None; 128];
+                    self.engine.render_track(
+                        self.track,
+                        self.schedule.as_ref(),
+                        None,
+                        &mut self.mono[done..done + count],
+                    );
                 }
-                None => self.engine.render_track(
-                    self.track,
-                    self.schedule.as_ref(),
-                    sfz,
-                    &mut self.mono[..frames],
-                ),
+                self.engine.advance(count);
+                done += count;
             }
+        } else {
+            let cc_table = self
+                .cc
+                .as_mut()
+                .and_then(|cc| cc.table_at(context.first_frame));
+            if let Some(table) = cc_table {
+                let prev = self.prev_cc.replace(table);
+                if let Some(prev) = prev
+                    && let Some(plan) = sfz
+                {
+                    let probe =
+                        |controller: u8| table.get(usize::from(controller)).copied().unwrap_or(0);
+                    for controller in 0..128u8 {
+                        let old = prev[usize::from(controller)];
+                        let new = table[usize::from(controller)];
+                        if old != new {
+                            self.engine.trigger_cc(
+                                self.track,
+                                plan,
+                                controller,
+                                old,
+                                new,
+                                Some(&probe),
+                                true,
+                            );
+                        }
+                    }
+                }
+            } else {
+                self.prev_cc = None;
+                self.prev_folk_cc = [None; 128];
+            }
+            if source_panned {
+                const CHUNK: usize = 128;
+                let mut done = 0usize;
+                while done < frames {
+                    let count = (frames - done).min(CHUNK);
+                    let mut left = [0.0f32; CHUNK];
+                    let mut right = [0.0f32; CHUNK];
+                    match cc_table {
+                        Some(table) => {
+                            let probe = |controller: u8| {
+                                table.get(usize::from(controller)).copied().unwrap_or(0)
+                            };
+                            self.engine.render_track_stereo_with_cc(
+                                self.track,
+                                self.schedule.as_ref(),
+                                sfz,
+                                &mut left[..count],
+                                &mut right[..count],
+                                Some(&probe),
+                            );
+                        }
+                        None => self.engine.render_track_stereo(
+                            self.track,
+                            self.schedule.as_ref(),
+                            sfz,
+                            &mut left[..count],
+                            &mut right[..count],
+                        ),
+                    }
+                    let (gain_l, gain_r) = self.pan;
+                    for index in 0..count {
+                        let base = (done + index) * channels;
+                        out[base] = left[index] * gain_l;
+                        out[base + 1] = right[index] * gain_r;
+                    }
+                    done += count;
+                }
+            } else {
+                match cc_table {
+                    Some(table) => {
+                        let probe = |controller: u8| {
+                            table.get(usize::from(controller)).copied().unwrap_or(0)
+                        };
+                        self.engine.render_track_with_cc(
+                            self.track,
+                            self.schedule.as_ref(),
+                            sfz,
+                            &mut self.mono[..frames],
+                            Some(&probe),
+                        );
+                    }
+                    None => self.engine.render_track(
+                        self.track,
+                        self.schedule.as_ref(),
+                        sfz,
+                        &mut self.mono[..frames],
+                    ),
+                }
+            }
+            self.engine.advance(frames);
         }
-        self.engine.advance(frames);
         if self.has_sfz {
             self.steals
                 .store(self.engine.sfz_voice_steals(), Ordering::Relaxed);

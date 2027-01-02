@@ -976,7 +976,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                     PLUGIN_MAX_BLOCK,
                     pan,
                 )
-                .map_err(|error| WavExportError::Plugin(error.to_string()))?;
+                .map_err(|error| WavExportError::Plugin(error.to_string()))?
+                .with_cc(project, options.sample_rate);
                 plugins_executed.push(plugin_hosting::executed_label(
                     &track.name,
                     &track.devices[index].name,

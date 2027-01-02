@@ -312,6 +312,7 @@ mod tests {
             pitch_bend_curve: vec![(0, 0), (480, 100), (720, -200)],
             syllable: Some("la".to_owned()),
             phonemes: vec!["l".to_owned(), "a".to_owned()],
+            detune_cents: None,
         };
         let (project, track_id, clip_id) = project_with_note(note);
         let ops = split_note_ops(&project, track_id, clip_id, note_id, 960);
@@ -351,6 +352,7 @@ mod tests {
             pitch_bend_curve: vec![(0, 50)],
             syllable: Some("mi".to_owned()),
             phonemes: vec!["m".to_owned(), "i".to_owned()],
+            detune_cents: None,
         };
         let n2 = MidiNote {
             id: id2,
@@ -366,6 +368,7 @@ mod tests {
             pitch_bend_curve: vec![(120, -50)],
             syllable: None,
             phonemes: Vec::new(),
+            detune_cents: None,
         };
         let (mut project, track_id, clip_id) = project_with_note(n1);
         if let ClipContent::Midi { notes } =
@@ -400,6 +403,7 @@ mod tests {
             pitch_bend_curve: Vec::new(),
             syllable: None,
             phonemes: Vec::new(),
+            detune_cents: None,
         }
     }
 
