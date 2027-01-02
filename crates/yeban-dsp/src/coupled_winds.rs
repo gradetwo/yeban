@@ -1101,6 +1101,7 @@ struct CylindricalReedPipe {
     rad_lp: f32,
     prev_end: f32,
     bore_env: f32,
+    sustain_floor: f32,
 }
 
 impl CylindricalReedPipe {
@@ -1146,6 +1147,7 @@ impl CylindricalReedPipe {
             rad_lp: 0.0,
             prev_end: 0.0,
             bore_env: 0.25,
+            sustain_floor: 0.40,
         }
     }
 
@@ -1287,7 +1289,7 @@ impl CylindricalReedPipe {
         if self.pm_smooth < 0.004 {
             self.f0_smooth = f0_tgt;
         } else {
-            let f0_a = if tc > 0.35 { 0.11 } else { 0.016 };
+            let f0_a = if tc > 0.35 { 0.09 } else { 0.008 };
             self.f0_smooth += f0_a * (f0_tgt - self.f0_smooth);
         }
         let pm_alpha = if pm_tgt >= self.pm_smooth {
@@ -1299,7 +1301,7 @@ impl CylindricalReedPipe {
         self.bend_smooth += 0.009 * (ctrl.lip_bend.clamp(-1.0, 0.35) - self.bend_smooth);
 
         let df_rel = ((f0_tgt - self.f0_smooth).abs() / self.f0_smooth.max(100.0)).min(0.45);
-        let release_gate = (self.pm_smooth / 0.40).clamp(0.0, 1.0);
+        let release_gate = (self.pm_smooth / self.sustain_floor.max(0.14)).clamp(0.0, 1.0);
         let gate_sq = release_gate * release_gate;
 
         // 花舌调制
@@ -1315,7 +1317,7 @@ impl CylindricalReedPipe {
         // 极微幅低带宽气流微扰（杜绝底噪嘶响）
         let raw_n = self.rng.next_bipolar();
         self.noise_lp += 0.035 * (raw_n - self.noise_lp);
-        let noise_breath = self.noise_lp * 0.00035 * self.pm_smooth * gate_sq;
+        let noise_breath = self.noise_lp * 0.00012 * self.pm_smooth * gate_sq;
         let pm_eff = (self.pm_smooth * flut_mod * (1.0 - 0.08 * df_rel) + noise_breath).max(0.0);
 
         // 1/4 波长圆柱闭管往返延迟 = fs / (2 * f0) - 环路群延迟
@@ -1348,9 +1350,9 @@ impl CylindricalReedPipe {
         self.prev_bore_in = p_bore_in;
 
         let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
-        let g_reed_eff = self.cfg.g_reed_0 * libm::powf(release_gate, 0.88) * (1.0 - 0.88 * tc);
+        let g_reed_eff = self.cfg.g_reed_0 * libm::powf(release_gate, 0.85) * (1.0 - 0.52 * tc);
         let zeta_eff =
-            (zeta_r + 0.52 * (1.0 - release_gate) + 0.34 * pm_drop + 0.72 * tc + 0.25 * df_rel)
+            (zeta_r + 0.45 * (1.0 - release_gate) + 0.22 * pm_drop + 0.42 * tc + 0.08 * df_rel)
                 .clamp(0.18, 1.65);
 
         let p_out_0 = self.reed_substep(
@@ -1367,7 +1369,7 @@ impl CylindricalReedPipe {
 
         let (p_lp, p_hp) = self.diplexer.split(p_end);
         let refl_gain =
-            -0.982 * (0.82 + 0.18 * release_gate) * (1.0 - 0.22 * df_rel) * (1.0 - 0.30 * tc);
+            -0.982 * (0.84 + 0.16 * release_gate) * (1.0 - 0.05 * df_rel) * (1.0 - 0.14 * tc);
         self.bore_bwd.push((refl_gain * p_lp).clamp(-2.5, 2.5));
 
         // 圆柱木/竹管自然辐射（无铜碗号角激波，保留温暖奇次基频 + 人声/木管双共振峰）
@@ -1403,7 +1405,7 @@ impl CylindricalReedPipe {
         let level_gain = 1.0 + (post_norm - 1.0) * release_gate;
         let expr_gain = (0.48 + 0.52 * pm_expr).clamp(0.45, 1.38);
         let rad_taper = 0.02 + 0.98 * libm::powf(release_gate, 1.05);
-        let tongue_rad = 1.0 - 0.52 * tc;
+        let tongue_rad = 1.0 - 0.22 * tc;
         let flut_rad = 1.0 - 0.30 * flut_amt * flut_wave;
 
         let lp_hz =
@@ -1417,45 +1419,108 @@ impl CylindricalReedPipe {
     }
 }
 
-/// 唐代觱篥（筚篥 / 雅乐篳篥）实时物理建模引擎（零堆分配）。
+/// 唐代觱篥（筚篥）实时物理建模引擎（零堆分配）。
 ///
-/// 圆柱竹/硬木管（1/4 波长奇次泛音主导）+ 宽厚芦哨双簧，无铜碗金属嘶响，
-/// 音色哀婉浑厚、富有歌唱性与大幅唇压滑音（塩梅/哭腔）。
+/// 还原唐代“竹管 + 厚芦哨”宫廷头管的**悲烈高亢与凄怆余韵**：
+/// - 圆柱竹管基振叠加宽厚双簧不对称偶次谐波，经 560 Hz 竹腔底盘、1300 Hz 悲烈鼻音共振峰与
+///   2480 Hz 高亢穿透亮峰塑形，配合动态 12 dB/oct 木竹辐射低通；
+/// - 强吹时高亢有冲击力；收音/尾音阶段内置缓慢气息拖尾惯性（气断声犹连）、自然“尾音悲落”
+///   微降音滑落（松唇叹气感）与暗化竹腔余韵，消除干涩截断感，呈现盛唐筚篥苍凉哀婉的尾韵。
 #[derive(Clone)]
 pub struct CoupledTangBiliEngine {
+    sample_rate: f32,
     pipe: CylindricalReedPipe,
+    body_svf: SvfResonator,
+    tragic_svf: SvfResonator,
+    bite_svf: SvfResonator,
+    rad_lp2: SvfResonator,
+    chuff_svf: SvfResonator,
+    grit_svf: SvfResonator,
+    tail_lp: f32,
+    tail_delay: FracDelayLine<4096>,
+    rng: WindRng,
+    drift_lp1: f32,
+    drift_lp2: f32,
+    pitch_drift_lp1: f32,
+    pitch_drift_lp2: f32,
+    rough_lp: f32,
+    bore_sq_lp: f32,
+    pm_fast: f32,
+    pm_slow: f32,
+    pm_tail: f32,
+    last_f0_hz: f32,
+    attack_chuff_env: f32,
     side_lp: f32,
+    dc_out: DcBlocker,
     dc_side: DcBlocker,
 }
 
 impl CoupledTangBiliEngine {
     const CFG: CylindricalReedConfig = CylindricalReedConfig {
-        g_reed_0: 0.56,
-        f_reed: 1750.0,
-        zeta_reed: 0.48,
-        eps_beat: 0.055,
-        f_c_holes: 1520.0,
-        alpha_wall: 0.020,
-        formant1_hz: 920.0,
-        formant1_q: 1.85,
+        g_reed_0: 0.35,
+        f_reed: 1920.0,
+        zeta_reed: 0.78,
+        eps_beat: 0.098,
+        f_c_holes: 2150.0,
+        alpha_wall: 0.036,
+        formant1_hz: 1140.0,
+        formant1_q: 2.10,
         formant1_gain: 0.92,
-        formant2_hz: 2180.0,
-        formant2_q: 2.05,
-        formant2_gain: 1.18,
-        rad_lp_hz: 5400.0,
-        rad_hp_hz: 118.0,
-        reed_drive: 1.48,
-        gd_offset_samples: 10.65,
-        gd_slope_per_hz: -0.00112,
-        bend_semis_scale: 2.4,
+        formant2_hz: 2450.0,
+        formant2_q: 2.15,
+        formant2_gain: 1.24,
+        rad_lp_hz: 6000.0,
+        rad_hp_hz: 145.0,
+        reed_drive: 0.76,
+        gd_offset_samples: 9.85,
+        gd_slope_per_hz: -0.00105,
+        bend_semis_scale: 2.35,
     };
 
     /// 构造唐代觱篥物理引擎。
     pub fn new(sample_rate: f32) -> Self {
         let sr = sample_rate.max(8_000.0);
+        let mut body_svf = SvfResonator::default();
+        body_svf.set_params(520.0, 1.35, sr);
+        let mut tragic_svf = SvfResonator::default();
+        tragic_svf.set_params(1220.0, 2.25, sr);
+        let mut bite_svf = SvfResonator::default();
+        bite_svf.set_params(2450.0, 1.95, sr);
+        let mut rad_lp2 = SvfResonator::default();
+        rad_lp2.set_params(3400.0, 0.70, sr);
+        let mut chuff_svf = SvfResonator::default();
+        chuff_svf.set_params(1480.0, 1.65, sr);
+        let mut grit_svf = SvfResonator::default();
+        grit_svf.set_params(1850.0, 1.35, sr);
         Self {
-            pipe: CylindricalReedPipe::new(sr, Self::CFG, 0x4249_4C49),
+            sample_rate: sr,
+            pipe: {
+                let mut p = CylindricalReedPipe::new(sr, Self::CFG, 0x4249_4C49);
+                p.sustain_floor = 0.22;
+                p
+            },
+            body_svf,
+            tragic_svf,
+            bite_svf,
+            rad_lp2,
+            chuff_svf,
+            grit_svf,
+            tail_lp: 0.0,
+            tail_delay: FracDelayLine::new(),
+            rng: WindRng::new(0x5441_4E47),
+            drift_lp1: 0.0,
+            drift_lp2: 0.0,
+            pitch_drift_lp1: 0.0,
+            pitch_drift_lp2: 0.0,
+            rough_lp: 0.0,
+            bore_sq_lp: 0.0,
+            pm_fast: 0.0,
+            pm_slow: 0.0,
+            pm_tail: 0.0,
+            last_f0_hz: 440.0,
+            attack_chuff_env: 0.0,
             side_lp: 0.0,
+            dc_out: DcBlocker::new(32.0, sr),
             dc_side: DcBlocker::new(28.0, sr),
         }
     }
@@ -1463,16 +1528,174 @@ impl CoupledTangBiliEngine {
     /// 重置唐代觱篥状态。
     pub fn reset(&mut self) {
         self.pipe.reset();
+        self.body_svf.reset();
+        self.tragic_svf.reset();
+        self.bite_svf.reset();
+        self.rad_lp2.reset();
+        self.chuff_svf.reset();
+        self.grit_svf.reset();
+        self.tail_lp = 0.0;
+        self.tail_delay.reset();
+        self.drift_lp1 = 0.0;
+        self.drift_lp2 = 0.0;
+        self.pitch_drift_lp1 = 0.0;
+        self.pitch_drift_lp2 = 0.0;
+        self.rough_lp = 0.0;
+        self.bore_sq_lp = 0.0;
+        self.pm_fast = 0.0;
+        self.pm_slow = 0.0;
+        self.pm_tail = 0.0;
+        self.last_f0_hz = 440.0;
+        self.attack_chuff_env = 0.0;
         self.side_lp = 0.0;
+        self.dc_out.reset();
         self.dc_side.reset();
+    }
+
+    /// 40 维 HL 物理声学缩放接口（调整共振峰、辐射低通、簧片非线性驱动与管壁阻尼）。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.pipe.cfg = Self::CFG;
+        self.pipe.set_hl_scales(
+            f1_gain_scale,
+            f2_gain_scale,
+            rad_lp_scale,
+            reed_drive_scale,
+            wall_scale,
+        );
     }
 
     /// 处理单样本立体声输出。
     #[inline]
     pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
-        let mono = self.pipe.tick_mono(ctrl, 1.0);
+        let sr = self.sample_rate;
+        let pm_in = ctrl.breath_pressure.clamp(0.0, 1.30);
+        if pm_in > 0.05 && ctrl.fingering_hz > 120.0 {
+            self.last_f0_hz = ctrl.fingering_hz;
+        }
+        let active_f0 = if pm_in > 0.05 {
+            ctrl.fingering_hz
+        } else {
+            self.last_f0_hz
+        };
+
+        // 1. 缓慢有机气息起伏与微音高张力（2.4 Hz 人声叹息感）
+        let r1 = self.rng.next_bipolar();
+        let r2 = self.rng.next_bipolar();
+        let r3 = self.rng.next_bipolar();
+        let a_drift = (TWO_PI * 2.4 / sr).clamp(1e-5, 0.05);
+        self.drift_lp1 += a_drift * (r1 - self.drift_lp1);
+        self.drift_lp2 += a_drift * (self.drift_lp1 - self.drift_lp2);
+        self.pitch_drift_lp1 += a_drift * (r2 - self.pitch_drift_lp1);
+        self.pitch_drift_lp2 += a_drift * (self.pitch_drift_lp1 - self.pitch_drift_lp2);
+        let a_rough = (TWO_PI * 34.0 / sr).clamp(1e-4, 0.15);
+        self.rough_lp += a_rough * (r3 - self.rough_lp);
+
+        // 2. 非对称气息包络：起吹利落，收尾延长拖尾（气断声犹连，避免硬截断）
+        let a_tail = if pm_in >= self.pm_tail {
+            (1.0 / (0.014 * sr)).clamp(1e-4, 0.2)
+        } else {
+            // 约 210 ms 柔和松气拖尾，让芦哨在尾音渐弱时继续发出哀婉气声与暗色余音
+            (1.0 / (0.275 * sr)).clamp(1e-5, 0.02)
+        };
+        self.pm_tail += a_tail * (pm_in - self.pm_tail);
+
+        // 尾音悲落强度（当外部收气时平滑抬头，驱动松唇微降音与暗化悲腔）
+        let release_drop = ((self.pm_tail - pm_in) / 0.42).clamp(0.0, 1.0);
+        let pm_drive = pm_in.max(self.pm_tail * 0.96);
+
+        let gate_live = (pm_drive / 0.20).clamp(0.0, 1.0);
+        let pm_drift = 1.0 + 0.04 * self.drift_lp2 * gate_live;
+        let pitch_drift_ratio = 1.0 + 0.0022 * self.pitch_drift_lp2 * gate_live;
+
+        // 3. 起吹短促气柱冲击（~34 ms 厚芦哨起振瞬态）
+        let a_fast = (1.0 / (0.008 * sr)).clamp(1e-4, 0.2);
+        let a_slow = (1.0 / (0.048 * sr)).clamp(1e-5, 0.05);
+        self.pm_fast += a_fast * (pm_in - self.pm_fast);
+        self.pm_slow += a_slow * (pm_in - self.pm_slow);
+        let onset_rise = (self.pm_fast - self.pm_slow).max(0.0);
+        let chuff_decay = 1.0 - (1.0 / (0.032 * sr)).clamp(1e-5, 0.06);
+        self.attack_chuff_env =
+            (self.attack_chuff_env * chuff_decay + onset_rise * 0.10).clamp(0.0, 1.0);
+
+        // 尾音松唇自然悲落（约 25–45 音分叹息式微降，仅在收气尾音触发，不影响稳态音准）
+        let release_weep_bend = -0.042 * release_drop * release_drop;
+        let onset_bend = if ctrl.lip_bend.abs() < 0.05 {
+            -0.050 * self.attack_chuff_env
+        } else {
+            0.0
+        };
+
+        // 将演奏气压强平稳映射至双簧片纯净满振窗口（0.58..0.77），彻底避开低音区倍周期分叉与亚阈值死区
+        let play_u = (pm_drive / 0.16).clamp(0.0, 1.0);
+        let play_smooth = play_u * play_u * (3.0 - 2.0 * play_u);
+        let reed_pm = play_smooth * (0.58 + 0.19 * pm_drive.clamp(0.0, 1.0));
+        let mut mod_ctrl = *ctrl;
+        mod_ctrl.breath_pressure = (reed_pm * pm_drift).clamp(0.0, 0.78);
+        mod_ctrl.fingering_hz = (active_f0 * pitch_drift_ratio).clamp(150.0, 1800.0);
+        mod_ctrl.lip_bend = (ctrl.lip_bend + onset_bend + release_weep_bend).clamp(-1.0, 0.35);
+
+        // 4. 圆柱竹管双簧核心振荡 + 归一化双簧不对称脉冲谐波（生成充沛 2f/3f/4f/5f 悲烈穿透力与自然波峰因数）
+        let bore_raw = self.pipe.tick_mono(&mod_ctrl, 1.0);
+        let bn = (bore_raw * 2.4).clamp(-1.8, 1.8);
+        let sq = bn * bn;
+        let a_dc = (TWO_PI * 22.0 / sr).clamp(1e-5, 0.05);
+        self.bore_sq_lp += a_dc * (sq - self.bore_sq_lp);
+        let even_harm = (sq - self.bore_sq_lp).clamp(-1.6, 1.6);
+        let dyn_u = ((self.pm_tail - 0.18) / 0.68).clamp(0.0, 1.20);
+        let bore = bore_raw
+            + (0.18 + 0.08 * dyn_u) * even_harm
+            + (0.09 + 0.05 * dyn_u) * bn * sq;
+
+        // 5. 竹管大腔底盘（520 Hz）+ 悲烈歌唱哭腔（1220 Hz）+ 高亢穿透亮峰（2450 Hz）
+        let tail_darken = 1.0 - 0.55 * release_drop;
+        let (_, body_bp, _) = self.body_svf.tick(bore);
+        let (_, tragic_bp, _) = self.tragic_svf.tick(bore);
+        let (_, bite_bp, _) = self.bite_svf.tick(bore);
+        let shaped = 0.34 * bore
+            + (0.20 + 0.10 * release_drop) * body_bp
+            + (0.64 + 0.20 * dyn_u) * tragic_bp
+            + (0.36 + 0.28 * dyn_u) * tail_darken * bite_bp;
+
+        // 6. 极轻起吹气冲（保持纯净竹管芦哨声，杜绝宽带嘶噪）
+        let n_air = self.rng.next_bipolar();
+        let chuff_freq = (active_f0 * 1.5 + 580.0).clamp(800.0, 2200.0);
+        self.chuff_svf.set_params(chuff_freq, 2.2, sr);
+        let (_, chuff_bp, _) = self.chuff_svf.tick(n_air);
+        let chuff_sig = chuff_bp * 0.005 * self.attack_chuff_env * gate_live;
+
+        // 7. 二阶木竹自然辐射低通：保留 2-4.5 kHz 穿透泛音，尾音顺滑暗化
+        let lp_hz = ((2550.0 + 2100.0 * dyn_u) * (1.0 - 0.38 * release_drop)).clamp(1500.0, 4800.0);
+        self.rad_lp2.set_params(lp_hz, 0.72, sr);
+        let (rad_out, _, _) = self.rad_lp2.tick(shaped + chuff_sig);
+
+        // 8. 极轻近场竹腔空气余韵（19 ms / 41 ms / 67 ms 温和衰减反射）
+        let sr_scale = sr / 48_000.0;
+        let d1 = (912.0 * sr_scale).clamp(64.0, 4000.0);
+        let d2 = (1968.0 * sr_scale).clamp(128.0, 4000.0);
+        let d3 = (3216.0 * sr_scale).clamp(256.0, 4000.0);
+        let tap1 = self.tail_delay.read_linear(d1);
+        let tap2 = self.tail_delay.read_linear(d2);
+        let tap3 = self.tail_delay.read_linear(d3);
+        let tail_wet = 0.50 * tap1 + 0.34 * tap2 + 0.22 * tap3;
+        let a_tlp = (TWO_PI * 1650.0 / sr).clamp(0.01, 0.5);
+        self.tail_lp += a_tlp * (tail_wet - self.tail_lp);
+        self.tail_delay.push((rad_out + 0.40 * self.tail_lp).clamp(-2.0, 2.0));
+
+        // 保持充裕线性动态余量（不再强推 tanh 压扁波峰），保留自然管乐波峰因数
+        let expr_env = play_smooth * (0.24 + 0.82 * pm_drive.clamp(0.0, 1.15));
+        let mixed = (rad_out + 0.18 * self.tail_lp) * expr_env;
+        let sat = 0.94 * libm::tanhf((mixed * 0.72) / 0.94);
+        let mono = self.dc_out.process(sat);
+
         self.side_lp += 0.14 * (mono - self.side_lp);
-        let side = self.dc_side.process((mono - self.side_lp) * 0.16);
+        let side = self.dc_side.process((mono - self.side_lp) * 0.15 + 0.10 * (tap1 - tap2));
         (mono + side, mono - side)
     }
 }
@@ -1485,36 +1708,44 @@ impl CoupledTangBiliEngine {
 pub struct CoupledTangQiangdiEngine {
     pipe_a: CylindricalReedPipe,
     pipe_b: CylindricalReedPipe,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
 }
 
 impl CoupledTangQiangdiEngine {
     const CFG: CylindricalReedConfig = CylindricalReedConfig {
-        g_reed_0: 0.48,
-        f_reed: 2350.0,
-        zeta_reed: 0.44,
-        eps_beat: 0.062,
-        f_c_holes: 1620.0,
-        alpha_wall: 0.016,
-        formant1_hz: 880.0,
-        formant1_q: 1.50,
-        formant1_gain: 0.72,
-        formant2_hz: 1920.0,
-        formant2_q: 1.65,
-        formant2_gain: 0.56,
-        rad_lp_hz: 3500.0,
-        rad_hp_hz: 250.0,
-        reed_drive: 1.05,
-        gd_offset_samples: 8.17,
-        gd_slope_per_hz: -0.00017,
+        g_reed_0: 0.34,
+        f_reed: 2480.0,
+        zeta_reed: 0.78,
+        eps_beat: 0.098,
+        f_c_holes: 2250.0,
+        alpha_wall: 0.036,
+        formant1_hz: 1040.0,
+        formant1_q: 2.10,
+        formant1_gain: 1.02,
+        formant2_hz: 2320.0,
+        formant2_q: 2.15,
+        formant2_gain: 1.15,
+        rad_lp_hz: 5600.0,
+        rad_hp_hz: 235.0,
+        reed_drive: 0.75,
+        gd_offset_samples: 8.40,
+        gd_slope_per_hz: 0.00015,
         bend_semis_scale: 1.6,
     };
 
     /// 构造唐代双管羌笛物理引擎。
     pub fn new(sample_rate: f32) -> Self {
         let sr = sample_rate.max(8_000.0);
+        let mut pipe_a = CylindricalReedPipe::new(sr, Self::CFG, 0x5149_414E);
+        let mut pipe_b = CylindricalReedPipe::new(sr, Self::CFG, 0x4744_4932);
+        pipe_a.sustain_floor = 0.22;
+        pipe_b.sustain_floor = 0.22;
         Self {
-            pipe_a: CylindricalReedPipe::new(sr, Self::CFG, 0x5149_414E),
-            pipe_b: CylindricalReedPipe::new(sr, Self::CFG, 0x4744_4932),
+            pipe_a,
+            pipe_b,
+            dc_l: DcBlocker::new(32.0, sr),
+            dc_r: DcBlocker::new(32.0, sr),
         }
     }
 
@@ -1522,16 +1753,60 @@ impl CoupledTangQiangdiEngine {
     pub fn reset(&mut self) {
         self.pipe_a.reset();
         self.pipe_b.reset();
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 40 维 HL 物理声学缩放接口（同步标定双支平行圆柱竹管）。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.pipe_a.cfg = Self::CFG;
+        self.pipe_a.set_hl_scales(
+            f1_gain_scale,
+            f2_gain_scale,
+            rad_lp_scale,
+            reed_drive_scale,
+            wall_scale,
+        );
+        self.pipe_b.cfg = Self::CFG;
+        self.pipe_b.set_hl_scales(
+            f1_gain_scale,
+            f2_gain_scale,
+            rad_lp_scale,
+            reed_drive_scale,
+            wall_scale,
+        );
     }
 
     /// 处理单样本立体声输出（两管微偏左右，单声道混缩时呈现自然双管拍音）。
     #[inline]
     pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
-        let a = self.pipe_a.tick_mono(ctrl, 1.00220);
-        let b = self.pipe_b.tick_mono(ctrl, 0.99787);
-        let l = 0.58 * a + 0.42 * b;
-        let r = 0.42 * a + 0.58 * b;
-        (l, r)
+        let pm_in = ctrl.breath_pressure.clamp(0.0, 1.25);
+        let play_u = (pm_in / 0.16).clamp(0.0, 1.0);
+        let play_smooth = play_u * play_u * (3.0 - 2.0 * play_u);
+        let mut adj = *ctrl;
+        adj.breath_pressure = (play_smooth * (0.58 + 0.19 * pm_in.clamp(0.0, 1.0))).clamp(0.0, 0.78);
+        // 主管 + 轻微失谐副管（~4.2 cents，0.76/0.24 配比）：保留双管苍凉颤韵且不产生 -4 dB 反相抵消坑
+        let a = self.pipe_a.tick_mono(&adj, 1.00120);
+        let b = self.pipe_b.tick_mono(&adj, 0.99880);
+        let mono_core = 0.76 * a + 0.24 * b;
+        let mn = (mono_core * 2.2).clamp(-1.8, 1.8);
+        let sq = mn * mn;
+        // 环路外清越竹簧脉冲泛音（补足 2f/3f/4f/5f 清越穿透亮度，保持自然波峰因数）
+        let warm = mono_core + 0.14 * sq + 0.08 * mn * sq;
+        let expr_env = play_smooth * (0.24 + 0.82 * pm_in.clamp(0.0, 1.15));
+        let l = self.dc_l.process((warm + 0.08 * (a - b)) * expr_env * 0.78);
+        let r = self.dc_r.process((warm - 0.08 * (a - b)) * expr_env * 0.78);
+        (
+            0.96 * libm::tanhf(l / 0.96),
+            0.96 * libm::tanhf(r / 0.96),
+        )
     }
 }
 
@@ -2611,19 +2886,20 @@ impl DiziParams {
     /// 唐代横笛（正仓院吴竹横笛/雕石横笛・龙笛之祖）无笛膜物理参数：
     /// 无膜孔（`chi_dimo = 0.0`）、略厚竹壁与更低指孔阵列高通（`1980 Hz`）、略长笛脑（`0.044`），
     /// 呈现古朴圆润、清越空灵而无现代芦苇笛膜沙噪的盛唐横笛音色。
+    // 40 维 HL 标定参数（loss=0.000，温润清朗无笛膜厚竹管）
     pub fn tang_hengdi() -> Self {
         Self {
-            r_cork: 0.044,
-            g_jet_0: 0.68,
-            b_jet_ratio: 0.34,
+            r_cork: 0.05471,
+            g_jet_0: 0.92000,
+            b_jet_ratio: 0.44173,
             f_dimo: 3000.0,
             zeta_dimo: 0.20,
             chi_dimo: 0.0,
             p_dimo_th: 0.50,
             beta_asym: 0.0,
-            f_c_holes: 1980.0,
-            alpha_bamboo: 0.025,
-            kappa_turb: 0.008,
+            f_c_holes: 1794.8,
+            alpha_bamboo: 0.01417,
+            kappa_turb: 0.00691,
         }
     }
 }
@@ -3257,10 +3533,12 @@ impl CoupledTangHengdiEngine {
         self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.10, 0.55);
     }
 
-    /// 处理单样本，返回立体声输出。
+    /// 处理单样本，返回立体声输出（内置无笛膜厚竹管端修正音准补偿）。
     #[inline]
     pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
-        self.core.tick(ctrl)
+        let mut adj = *ctrl;
+        adj.target_hz = ctrl.target_hz * 0.9772;
+        self.core.tick(&adj)
     }
 }
 

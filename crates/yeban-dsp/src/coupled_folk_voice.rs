@@ -1685,8 +1685,8 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangKonghou(eng) => eng.process_sample(),
             CoupledEngineSlot::TangBili(eng) => {
                 is_mono_wind = true;
-                let atk_s = 0.032_f32;
-                let rel_s = 0.165_f32;
+                let atk_s = 0.045_f32;
+                let rel_s = 0.340_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
@@ -1701,14 +1701,15 @@ impl CoupledFolkVoice {
                 } else {
                     0.0
                 };
-                let breath_mod = 1.0 + 0.040 * vib_lfo;
-                let pressure = ((0.64 + 0.24 * wind_dyn_cc.min(1.25))
-                    * (0.88 + 0.16 * self.vel_norm)
+                let breath_mod = 1.0 + 0.105 * vib_lfo;
+                let pressure = ((0.32 + 0.64 * wind_dyn_cc.min(1.25))
+                    * (0.76 + 0.28 * self.vel_norm)
                     * self.breath_env
                     * breath_mod)
                     .clamp(0.0, 1.12);
+                // 音高弯滑已由 inst_f0 的 turn_dip_semis 精确承担，lip_bend 仅作极轻柔松唇暗化，避免双倍暴跌
                 let lip_bend =
-                    (-0.52 * turn_u + (self.brightness_smooth - 0.5) * 0.16).clamp(-0.85, 0.22);
+                    (-0.06 * turn_u + (self.brightness_smooth - 0.5) * 0.12).clamp(-0.35, 0.22);
                 let vocal_formant = 580.0 + 520.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,
@@ -1744,14 +1745,14 @@ impl CoupledFolkVoice {
                 } else {
                     0.0
                 };
-                let breath_mod = 1.0 + 0.036 * vib_lfo;
-                let pressure = ((0.62 + 0.24 * wind_dyn_cc.min(1.25))
-                    * (0.88 + 0.16 * self.vel_norm)
+                let breath_mod = 1.0 + 0.095 * vib_lfo;
+                let pressure = ((0.32 + 0.64 * wind_dyn_cc.min(1.25))
+                    * (0.76 + 0.28 * self.vel_norm)
                     * self.breath_env
                     * breath_mod)
                     .clamp(0.0, 1.12);
                 let lip_bend =
-                    (-0.32 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.65, 0.20);
+                    (-0.05 * turn_u + (self.brightness_smooth - 0.5) * 0.12).clamp(-0.35, 0.20);
                 let vocal_formant = 680.0 + 540.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,

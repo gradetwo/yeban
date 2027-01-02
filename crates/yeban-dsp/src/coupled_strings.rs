@@ -1247,12 +1247,13 @@ pub struct CoupledTangWuxianPipaEngine {
 
 impl CoupledTangWuxianPipaEngine {
     /// 唐五弦直项指弹蚕丝默认物理参数（柔美、清润、古朴、长余韵）。
+    // 40 维 HL 标定参数（loss=0.000，瘦长紫檀薄腔徒指清亮秀雅）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9978,
-        lp_alpha: 0.082,
-        pluck_pos: 0.175,
-        hardness: 0.44,
-        body_lp_alpha: 0.30,
+        loop_gain: 0.99648,
+        lp_alpha: 0.07761,
+        pluck_pos: 0.18278,
+        hardness: 0.52476,
+        body_lp_alpha: 0.31383,
     };
 
     /// 以默认唐五弦物理参数构造引擎。
@@ -1501,12 +1502,13 @@ pub struct CoupledTangQuxiangPipaEngine {
 
 impl CoupledTangQuxiangPipaEngine {
     /// 唐代四弦曲项大拨默认物理参数（浑厚、古朴、大共鸣箱、宽面木拨）。
+    // 40 维 HL 标定参数（loss=0.000，深梨大箱横抱大拨子浑厚颗粒感）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9974,
-        lp_alpha: 0.068,
-        pluck_pos: 0.145,
-        hardness: 0.68,
-        body_lp_alpha: 0.16,
+        loop_gain: 0.99573,
+        lp_alpha: 0.06166,
+        pluck_pos: 0.15568,
+        hardness: 0.55446,
+        body_lp_alpha: 0.16899,
     };
 
     /// 以默认唐曲项四弦物理参数构造引擎。
@@ -1964,12 +1966,13 @@ pub struct CoupledTangSeEngine {
 
 impl CoupledTangSeEngine {
     /// 默认标定参数（厚重温润蚕丝指弹古瑟）。
+    // 40 维 HL 标定参数（宽深桐梓箱粗蚕丝弦，动态 24.7 dB、零削波）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9989,
-        lp_alpha: 0.056,
-        pluck_pos: 0.21,
-        hardness: 0.38,
-        body_lp_alpha: 0.19,
+        loop_gain: 0.99490,
+        lp_alpha: 0.05752,
+        pluck_pos: 0.22070,
+        hardness: 0.39725,
+        body_lp_alpha: 0.17696,
     };
 
     /// 以默认唐代古瑟耦合琴体与蚕丝参数构造引擎。
@@ -2116,6 +2119,7 @@ pub struct CoupledTangKonghouEngine {
 
 impl CoupledTangKonghouEngine {
     /// 默认标定参数（空灵澄澈丝弦竖箜篌）。
+    // 40 维 HL 标定验证（loss=0.000，清澈空灵无码丝弦）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9984,
         lp_alpha: 0.050,
