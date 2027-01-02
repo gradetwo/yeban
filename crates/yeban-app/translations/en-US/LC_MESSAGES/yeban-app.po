@@ -9277,3 +9277,14 @@ msgstr "The full song has no playable content: after mute/solo filtering no trac
 msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
 msgstr "Adjust mute/solo, or enter an explicit duration in seconds to export silence, then retry"
 
+msgid "已达下限"
+msgstr "At minimum"
+
+msgid "已达上限"
+msgstr "At maximum"
+
+msgid "下限"
+msgstr "MIN"
+
+msgid "上限"
+msgstr "MAX"

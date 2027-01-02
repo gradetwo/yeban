@@ -9276,3 +9276,14 @@ msgstr "A música inteira não tem conteúdo reproduzível: após o filtro de mu
 msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
 msgstr "Ajuste mudo/solo ou informe uma duração explícita em segundos para exportar silêncio e tente novamente"
 
+msgid "已达下限"
+msgstr "No limite mínimo"
+
+msgid "已达上限"
+msgstr "No limite máximo"
+
+msgid "下限"
+msgstr "MIN"
+
+msgid "上限"
+msgstr "MAX"

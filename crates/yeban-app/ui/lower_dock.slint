@@ -48,7 +48,7 @@ component DeviceParamEditorRow inherits HorizontalLayout {
     callback preview(float);
     height: 20px;
     spacing: 6px;
-    Knob {
+    param_knob := Knob {
         width: 18px;
         height: 18px;
         value: root.value;
@@ -70,7 +70,7 @@ component DeviceParamEditorRow inherits HorizontalLayout {
         overflow: elide;
     }
     Text {
-        text: root.value-text;
+        text: param_knob.display-value;
         horizontal-stretch: 1;
         font-family: Tokens.font-mono;
         font-size: 10px;
@@ -2454,7 +2454,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 alignment: center;
                                                 HorizontalLayout {
                                                     alignment: center;
-                                                    Knob {
+                                                    dev_extra_param_knob := Knob {
                                                         width: 26px;
                                                         height: 26px;
                                                         value: ep.value;

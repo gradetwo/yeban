@@ -10847,12 +10847,20 @@ fn format_param_number_with_unit(value: f32, unit: &str) -> String {
         };
     }
     let rounded_2 = (clean * 100.0).round() / 100.0;
-    let normalized = if rounded_2.abs() < 1e-4 {
-        0.0
-    } else {
-        rounded_2
-    };
-    trim_trailing_zeros(format!("{normalized:.2}"))
+    if rounded_2.abs() < 1e-4 {
+        // T-FIX-2020949：非零小值（如 Delay 下限 0.001 s）不得被两位小数
+        // 合并成 0 s/0.0 s 而误导为零；保留足够小数直到非零，再裁冗余零。
+        if clean != 0.0 {
+            let rounded_3 = (clean * 1000.0).round() / 1000.0;
+            if rounded_3.abs() >= 1e-4 {
+                return trim_trailing_zeros(format!("{rounded_3:.3}"));
+            }
+            let rounded_4 = (clean * 10000.0).round() / 10_000.0;
+            return trim_trailing_zeros(format!("{rounded_4:.4}"));
+        }
+        return "0".to_owned();
+    }
+    trim_trailing_zeros(format!("{rounded_2:.2}"))
 }
 
 fn trim_trailing_zeros(mut s: String) -> String {
@@ -13990,6 +13998,35 @@ mod limiter_status_line_i18n_tests {
             param_index: 2,
         };
         assert_eq!(device_param_value_text(&freq), "1200 Hz");
+
+        // T-FIX-2020949：Delay 下界 0.001 s 必须显示非零刻字，不得显示 0/0.0 s；
+        // 上界 2.0 s 与 Reverb size 两端 0/1 保持原有紧凑口径。
+        for (name, value, unit, expected) in [
+            ("delay_time_s", 0.001_f32, "s", "0.001 s"),
+            ("delay_time_s", 2.0_f32, "s", "2 s"),
+            ("reverb_size", 0.0_f32, "", "0"),
+            ("reverb_size", 1.0_f32, "", "1"),
+        ] {
+            let param = DeviceWritableParamView {
+                name: name.to_owned(),
+                label: name.to_owned(),
+                value,
+                min: 0.0,
+                max: 1.0,
+                unit: unit.to_owned(),
+                param_index: 0,
+            };
+            assert_eq!(
+                device_param_value_text(&param),
+                expected,
+                "{name} @ {value}"
+            );
+        }
+        assert_eq!(
+            super::device_param_preview_text("delay_time_s", 0.001, "s"),
+            "0.001 s",
+            "拖动预览与投影读数同口径"
+        );
     }
 }
 
