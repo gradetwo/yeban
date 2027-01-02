@@ -8965,3 +8965,6 @@ msgstr "Export abgelehnt: Der Ziel-Dateiname `{}` ist ungültig ({}). Bitte umbe
 
 msgid "更换为合法的导出文件名后重试。"
 msgstr "Bitte einen gültigen Export-Dateinamen wählen und erneut versuchen."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Gruppenzug abgelehnt: Spur {} ist eingefroren, Clips auf einer eingefrorenen Spur lassen sich nicht verschieben (Spur zuerst auftauen, Position bleibt)"

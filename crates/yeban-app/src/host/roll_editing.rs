@@ -9463,16 +9463,13 @@ pub(super) fn clip_drag_overlap(
     None
 }
 
-fn reject_clip_drag(ui: &MainWindow, is_group: bool, reason: SharedString) {
-    ui.set_module_status(reason);
-    ui.set_module_status_text(
-        if is_group {
-            crate::tr!("整组未移动")
-        } else {
-            crate::tr!("片段未移动")
-        }
-        .into(),
-    );
+/// 拖拽拒绝回执：原因必须进**可见**回执 `module-status-text`
+/// （app.slint `receipt-line` 只渲染它，`module-status` 从不渲染）。
+/// T-FIX-2021322 / ISS-MYCDUEBQ-788F9A：此前原因只写 `module-status`，
+/// 可见 toast 恒为泛化「片段/整组未移动」，重叠/冻结/越界不可区分。
+fn reject_clip_drag(ui: &MainWindow, reason: SharedString) {
+    ui.set_module_status(reason.clone());
+    ui.set_module_status_text(reason);
     ui.set_module_status_succeeded(false);
 }
 
@@ -9575,7 +9572,7 @@ pub(super) fn commit_clip_drag(
         } else {
             crate::tr!("片段拖动被拒：目标轨超出轨道范围（已保持原位）").into()
         };
-        reject_clip_drag(ui, is_group, reason);
+        reject_clip_drag(ui, reason);
         return;
     }
     let delta_ticks = (new_start_tick as i64).saturating_sub(old_start_tick as i64);
@@ -9605,7 +9602,7 @@ pub(super) fn commit_clip_drag(
             } else {
                 "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
             };
-            reject_clip_drag(ui, is_group, crate::i18n::tr(reason).into());
+            reject_clip_drag(ui, crate::i18n::tr(reason).into());
         }
         return;
     }
@@ -9658,11 +9655,11 @@ pub(super) fn commit_clip_drag(
         .with_project(|project| frozen_track_names_for_moves(project, &moves))
         .unwrap_or_default();
     if !frozen_track_names.is_empty() {
-        let reason = format!(
+        let reason = crate::trf!(
             "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
             frozen_track_names.join("、")
         );
-        reject_clip_drag(ui, is_group, reason.into());
+        reject_clip_drag(ui, reason.into());
         return;
     }
     let dragged_ids: std::collections::HashSet<yeban_model::EntityId> =
@@ -9692,7 +9689,7 @@ pub(super) fn commit_clip_drag(
                 end
             )
         };
-        reject_clip_drag(ui, is_group, reason.into());
+        reject_clip_drag(ui, reason.into());
         return;
     }
     let ops: Vec<yeban_model::ops::Op> = moves
@@ -9723,9 +9720,7 @@ pub(super) fn commit_clip_drag(
     }
     if port.commit_ops(now_ms(), "select: move clip", ops).is_err() {
         let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
-        ui.set_module_status(crate::i18n::tr(reason).into());
-        ui.set_module_status_text(crate::tr!("片段未移动").into());
-        ui.set_module_status_succeeded(false);
+        reject_clip_drag(ui, crate::i18n::tr(reason).into());
         return;
     }
     defer_clip_drag_reproject(ui, port);
@@ -12608,7 +12603,7 @@ mod roll_status_line_i18n_tests {
         const LANGS: [&str; 8] = [
             "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
         ];
-        const MSGIDS: [&str; 18] = [
+        const MSGIDS: [&str; 19] = [
             "先选中音符，再改通道",
             "通道已到 0..=15 边界（或音符已不存在）",
             "通道 {}（右键可改）",
@@ -12627,6 +12622,7 @@ mod roll_status_line_i18n_tests {
             "片段拖动被拒：目标轨超出轨道范围（已保持原位）",
             "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
             "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
+            "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
         ];
         for lang in LANGS {
             let path = format!(
@@ -13857,6 +13853,42 @@ mod current_audio_track_tests {
         assert_eq!(
             current_audio_track(&project, Some("")).map(|t| t.id),
             Some(audio_id)
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2021322_drag_reject_receipt_tests {
+    /// T-FIX-2021322 / ISS-MYCDUEBQ-788F9A：拖拽拒绝原因（重叠冲突片段/
+    /// 区间、冻结轨、越界）必须进可见回执。app.slint `receipt-line`
+    /// 只渲染 `module-status-text`，`module-status` 从不渲染；此前
+    /// `reject_clip_drag` 把原因只写后者，可见 toast 恒为泛化
+    /// 「片段/整组未移动」。
+    #[test]
+    fn reject_reason_goes_to_visible_receipt_text() {
+        let host = include_str!("roll_editing.rs");
+        let start = host
+            .find("fn reject_clip_drag(")
+            .expect("reject_clip_drag 应在场");
+        let body = &host[start..start + host[start..].find("\n}").unwrap()];
+        assert!(
+            body.contains("set_module_status_text(reason)"),
+            "拒绝原因必须写进可见回执 module-status-text：{body}"
+        );
+        assert!(
+            !body.contains("未移动"),
+            "可见回执不得再是泛化「未移动」文案：{body}"
+        );
+        // 提交失败路径同样走 reject_clip_drag，不得再单独写泛化文案。
+        assert!(
+            !host.contains("set_module_status_text(crate::tr!(\"片段未移动\")"),
+            "commit_ops 失败路径不得写泛化「片段未移动」"
+        );
+        // 前提锚点：receipt-line 渲染 module-status-text。
+        let slint = include_str!("../../ui/app.slint");
+        assert!(
+            slint.contains("receipt-line: root.module-status-text"),
+            "receipt-line 应渲染 module-status-text"
         );
     }
 }

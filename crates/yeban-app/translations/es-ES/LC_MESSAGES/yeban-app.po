@@ -8965,3 +8965,6 @@ msgstr "Exportación rechazada: el nombre de archivo de destino `{}` no es váli
 
 msgid "更换为合法的导出文件名后重试。"
 msgstr "Use un nombre de archivo de exportación válido y vuelva a intentarlo."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Arrastre de grupo rechazado: la pista {} está congelada, los clips de una pista congelada no se pueden mover (descongela la pista primero, se mantiene en su sitio)"

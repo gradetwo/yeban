@@ -8965,3 +8965,6 @@ msgstr "Export refusé : le nom de fichier cible `{}` est invalide ({}). Renomme
 
 msgid "更换为合法的导出文件名后重试。"
 msgstr "Choisissez un nom de fichier d'export valide et réessayez."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Glisser de groupe refusé : la piste {} est gelée, les clips d’une piste gelée ne peuvent pas bouger (dégelez d’abord la piste, position conservée)"

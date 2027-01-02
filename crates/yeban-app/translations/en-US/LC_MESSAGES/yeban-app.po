@@ -8966,3 +8966,6 @@ msgstr "Export rejected: the target file name `{}` is not valid ({}). Rename the
 
 msgid "更换为合法的导出文件名后重试。"
 msgstr "Rename the export file to a valid name and retry."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Group drag refused: track {} is frozen, clips on a frozen track cannot move (unfreeze the track first, kept in place)"
