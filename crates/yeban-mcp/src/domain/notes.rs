@@ -16898,12 +16898,16 @@ pub(crate) fn placement_cue_name_key(name: &str) -> String {
 /// placement 及其终态编号、所在音轨与起始 tick，整批原子拒绝。
 fn duplicate_placement_cue_name_fault(
     project: &YebanProjectV1,
+    final_names: &BTreeMap<BatchNameKey, &str>,
     final_numbers: &BTreeMap<EntityId, String>,
     name: &str,
     existing: BatchNameKey,
     introduced: BatchNameKey,
     op_index: usize,
 ) -> Fault {
+    // existingName 报已存 cue 的真实名称（与编号冲突同口径，取终态表），
+    // 不回显提案输入的大小写/首尾空格变体；输入值只进 proposedName。
+    let existing_name = final_names.get(&existing).copied().unwrap_or_default();
     let conflicting_id = existing.id();
     let conflicting_number = conflicting_id
         .and_then(|id| final_numbers.get(&id).cloned())
@@ -16919,7 +16923,7 @@ fn duplicate_placement_cue_name_fault(
     fault_json!(
         conflict,
         format!(
-            "placement {} 的 cue 名称 `{name}` 与已有 placement {} 的 cue 名称重复（编号 `{conflicting_number}`）；cue 名称在工程内唯一（trim 后 ASCII 大小写不敏感，空名不参与），整批已原子拒绝，工程状态未变",
+            "placement {} 的 cue 名称 `{name}` 与已有 placement {} 的 cue 名称 `{existing_name}` 重复（编号 `{conflicting_number}`）；cue 名称在工程内唯一（trim 后 ASCII 大小写不敏感，空名不参与），整批已原子拒绝，工程状态未变",
             introduced.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string()),
             existing.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string())
         ),
@@ -16929,7 +16933,7 @@ fn duplicate_placement_cue_name_fault(
         "placementId": introduced.id().map(|id| id.to_canonical_string()),
         "proposedName": name,
         "conflictingPlacementId": conflicting_id.map(|id| id.to_canonical_string()),
-        "existingName": name,
+        "existingName": existing_name,
         "existingNumber": conflicting_number.clone(),
         "conflictingNumber": conflicting_number,
         "conflictingTrackId": conflicting_placement.map(|(track_id, _)| track_id.to_canonical_string()),
@@ -17241,6 +17245,7 @@ fn validate_batch_final_uniqueness(project: &YebanProjectV1, ops: &[NoteOp]) -> 
             |name, existing, introduced_key, op_index| {
                 duplicate_placement_cue_name_fault(
                     project,
+                    &final_names,
                     &final_numbers,
                     name,
                     existing,
