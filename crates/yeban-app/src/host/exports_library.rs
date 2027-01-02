@@ -2620,6 +2620,12 @@ pub(super) enum SoundLibraryUsePackStatus {
         pack_name: String,
         track_name: String,
     },
+    /// 包里的 SFZ 不可用或缺引用样本：拒绝绑定并如实披露原因（保留原音源）。
+    Rejected {
+        pack_name: String,
+        track_name: String,
+        reason: String,
+    },
 }
 
 impl SoundLibraryUsePackStatus {
@@ -2704,6 +2710,11 @@ impl SoundLibraryUsePackStatus {
                 pack_name,
                 track_name,
             } => crate::l9!(lang; format!("已把「{pack_name}」用到「{track_name}」。回到工程按播放就有声音。"); format!( "“{pack_name}” is now used on “{track_name}”. Go back to the project and press play to hear it." ); format!( "« {pack_name} » est désormais utilisé sur « {track_name} ». Retournez au projet et lancez la lecture pour l’entendre." ); format!( "«{pack_name}» ya se usa en «{track_name}». Vuelve al proyecto y pulsa reproducir para escucharlo." ); format!( "«{pack_name}» agora está sendo usado em «{track_name}». Volte ao projeto e pressione reproduzir para ouvi-lo." ); format!( "「{pack_name}」を「{track_name}」で使うようにしました。プロジェクトに戻って再生すると音が聞こえます。" ); format!( "“{pack_name}”을(를) “{track_name}”에서 사용하도록 했습니다. 프로젝트로 돌아가 재생을 누르면 소리가 납니다." ); format!( "«{pack_name}» теперь используется на «{track_name}». Вернитесь к проекту и нажмите воспроизведение, чтобы услышать звук." ); format!( "„{pack_name}“ wird jetzt auf „{track_name}“ verwendet. Gehen Sie zurück zum Projekt und drücken Sie Wiedergabe, um es zu hören." )),
+            Self::Rejected {
+                pack_name,
+                track_name,
+                reason,
+            } => crate::l9!(lang; format!("无法把「{pack_name}」用到「{track_name}」：{reason}。当前音源保持不变。"); format!( "Can't use “{pack_name}” on “{track_name}”: {reason}. The current sound is unchanged." ); format!( "Impossible d'utiliser « {pack_name} » sur « {track_name} » : {reason}. Le son actuel reste inchangé." ); format!( "No se puede usar «{pack_name}» en «{track_name}»: {reason}. El sonido actual no cambia." ); format!( "Não é possível usar «{pack_name}» em «{track_name}»: {reason}. O som atual foi mantido." ); format!( "「{pack_name}」を「{track_name}」で使えません：{reason}。現在の音源はそのままです。" ); format!( "“{pack_name}”을(를) “{track_name}”에서 사용할 수 없습니다: {reason}. 현재 음원은 그대로 유지됩니다." ); format!( "Не удаётся использовать «{pack_name}» на «{track_name}»: {reason}. Текущий звук сохранён." ); format!( "„{pack_name}“ kann nicht auf „{track_name}“ verwendet werden: {reason}. Der aktuelle Sound bleibt unverändert." )),
         }
     }
 }
@@ -6648,6 +6659,12 @@ pub(super) fn wire_sound_library_dialog_inner(
                         crate::sfz_load::SfzRoots::none(),
                     )
                 };
+                // 绑定前在同一个工作线程做与本地选取共用的可播放性校验
+                // （0-region/解析失败/引用样本缺失）：绝不把缺样本 SFZ 当成功绑上。
+                let validated = found.map(|path| {
+                    crate::missing_sounds::validate_local_sfz(std::path::Path::new(&path))
+                        .map(|()| path)
+                });
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     if USE_PACK_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
                         return;
@@ -6656,14 +6673,31 @@ pub(super) fn wire_sound_library_dialog_inner(
                     else {
                         return;
                     };
-                    let Some(path) = found else {
-                        ui.set_sound_library_status(
-                            SoundLibraryUsePackStatus::Incomplete { pack_name }
-                                .text_in(current_language())
+                    let path = match validated {
+                        Some(Ok(path)) => path,
+                        Some(Err(reject)) => {
+                            let lang = current_language();
+                            ui.set_sound_library_status(
+                                SoundLibraryUsePackStatus::Rejected {
+                                    pack_name,
+                                    track_name,
+                                    reason: reject.reason_in(lang),
+                                }
+                                .text_in(lang)
                                 .into(),
-                        );
-                        ui.set_sound_library_status_is_error(true);
-                        return;
+                            );
+                            ui.set_sound_library_status_is_error(true);
+                            return;
+                        }
+                        None => {
+                            ui.set_sound_library_status(
+                                SoundLibraryUsePackStatus::Incomplete { pack_name }
+                                    .text_in(current_language())
+                                    .into(),
+                            );
+                            ui.set_sound_library_status_is_error(true);
+                            return;
+                        }
                     };
                     if commit_sampler_binding(
                         &ui,

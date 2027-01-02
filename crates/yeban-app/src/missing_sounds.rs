@@ -797,8 +797,9 @@ impl LocalSfzReject {
     }
 }
 
-/// 选定本地 SFZ 后、提交绑定前的唯一校验入口：复用权威 `load_sfz_adapted`
-/// （与 MCP `load_sfz` 同源的 0-region/语法/包含展开校验）并拒绝引用缺失样本的 SFZ。
+/// 提交 SFZ 绑定前的唯一可播放性校验入口（「选择本地 SFZ」与音源库
+/// 「用到当前轨」共用）：复用权威 `load_sfz_adapted`（与 MCP `load_sfz`
+/// 同源的 0-region/语法/包含展开校验）并拒绝引用缺失样本的 SFZ。
 pub fn validate_local_sfz(path: &Path) -> Result<(), LocalSfzReject> {
     let (report, _instrument) = match crate::sfz_load::load_sfz_adapted(path, None, 48_000.0, None)
     {
