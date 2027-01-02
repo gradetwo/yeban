@@ -3656,6 +3656,13 @@ pub(super) fn update_model_in_place<T: Clone + 'static, V>(
     true
 }
 
+/// T-FIX-2021330：自动化泳道标签何时推送到界面模型——播放位置变化，或
+/// 暂停时投影标签已与界面模型不一致（参数拖拽提交 / 预设切换改了
+/// static 值或参数名）。纯判定，供回归测试钉住。
+fn should_push_automation_lane_labels(position_changed: bool, labels_stale: bool) -> bool {
+    position_changed || labels_stale
+}
+
 pub(super) fn update_string_model_in_place(
     model: &ModelRc<SharedString>,
     values: &[String],
@@ -4792,13 +4799,35 @@ impl ProductionLoop {
         }
         let scene_applied = engine.scene_launches_applied();
         let position_changed = transport.position_ticks != self.automation_cursor;
-        let cursor_labels = if !view.automation_lanes.is_empty() && position_changed {
+        // T-FIX-2021330：暂停时设备参数拖拽提交 / 预设切换只更新内存投影，
+        // 位置不变则旧条件永不推送标签，界面停留在旧 static 值 / 旧参数名
+        // 直到额外点击整视图重投影。暂停且投影标签与界面模型不一致时同样
+        // 推送（播放中位置变化本就每拍推送，不重复判定）。
+        let view_labels = if view.automation_lanes.is_empty() || running_now {
+            None
+        } else {
+            Some(view.automation_lane_labels_in(current_language()))
+        };
+        let labels_stale = view_labels.as_ref().is_some_and(|next| {
+            let existing = ui.get_automation_lane_labels();
+            existing.row_count() != next.len()
+                || next.iter().enumerate().any(|(index, label)| {
+                    existing
+                        .row_data(index)
+                        .is_none_or(|have| have.as_str() != label.as_str())
+                })
+        });
+        let cursor_labels = if !view.automation_lanes.is_empty()
+            && should_push_automation_lane_labels(position_changed, labels_stale)
+        {
             self.automation_cursor = transport.position_ticks;
-            engine.automation_cursor_labels(
-                &view.automation_lanes,
-                transport.position_ticks,
-                current_language(),
-            )
+            engine
+                .automation_cursor_labels(
+                    &view.automation_lanes,
+                    transport.position_ticks,
+                    current_language(),
+                )
+                .or(view_labels)
         } else {
             None
         };
@@ -12416,5 +12445,20 @@ mod marker_reveal_scroll_tests {
             marker_reveal_scroll(9_990.0, 1_000.0, 800.0, 10_000.0).expect("末尾目标必须滚动");
         assert_eq!(clamped, 9_200.0);
         assert!(9_990.0 >= clamped && 9_990.0 <= clamped + 800.0);
+    }
+}
+
+#[cfg(test)]
+mod t20270102_automation_lane_label_refresh_tests {
+    use super::should_push_automation_lane_labels;
+
+    /// 暂停编辑（位置不变）但投影标签已变（旧 static 值 / 旧参数名）必须
+    /// 推送；位置变化照常推送；两者皆无不推送，避免空闲心跳白写模型。
+    #[test]
+    fn stale_labels_push_without_position_change() {
+        assert!(should_push_automation_lane_labels(false, true));
+        assert!(should_push_automation_lane_labels(true, false));
+        assert!(should_push_automation_lane_labels(true, true));
+        assert!(!should_push_automation_lane_labels(false, false));
     }
 }
