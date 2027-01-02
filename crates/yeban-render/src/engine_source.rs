@@ -457,6 +457,9 @@ pub struct EngineTrackSource {
     instrument_auto: Option<crate::automation::InstrumentParamProbe>,
     /// ⭐ T-FIX-2006224：上一块的 128 项 CC 表，用于检出**跨入** `on_loccN`/`on_hiccN`
     prev_cc: Option<[u8; 128]>,
+    /// 上一块下发给内置民族乐器（`yeban-folk`）的活跃 CC 缓存（仅跟踪存在泳道的控制器，
+    /// 避免把未自动化的 CC11/CC2/CC74 用 0 覆写）。
+    prev_folk_cc: [Option<u8>; 128],
     /// ⭐ `#274`：**声部窃取**读数（引擎 SFZ 声部池 16 槽，池满 ⇒ 窃取最老的声部）。
     steals: Arc<AtomicU64>,
     /// ⭐ **跨起点音符的追补预滚起点**（区间渲染修复）：`seek_to` 检出有音符
@@ -486,6 +489,7 @@ impl EngineTrackSource {
             cc: None,
             instrument_auto: None,
             prev_cc: Some([0u8; 128]),
+            prev_folk_cc: [None; 128],
             steals: Arc::new(AtomicU64::new(0)),
             chase_from: None,
             has_sfz,
@@ -583,6 +587,7 @@ impl AudioSource for EngineTrackSource {
     /// ⭐ 定位语义（第五份报告 B-1 的冷启动定位 + 本次修复的跨点追补）。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         self.prev_cc = Some([0u8; 128]);
+        self.prev_folk_cc = [None; 128];
         if let Some(auto) = self.instrument_auto.as_mut() {
             auto.reset_cache();
         }
@@ -675,10 +680,16 @@ impl AudioSource for EngineTrackSource {
                 engine.set_track_tone_param(track, name, value);
             });
         }
-        let cc_table = self
-            .cc
-            .as_mut()
-            .and_then(|cc| cc.table_at(context.first_frame));
+        // 非 SFZ 轨（如 yeban-folk）按块尾帧求值 CC，确保与本块内同 tick 音符
+        // 对齐的 CC20/CC64/CC68 阶跃一定先于该音符触发进入声部状态。
+        let cc_eval_frame = if sfz.is_some() {
+            context.first_frame
+        } else {
+            context
+                .first_frame
+                .saturating_add(frames.saturating_sub(1) as u64)
+        };
+        let cc_table = self.cc.as_mut().and_then(|cc| cc.table_at(cc_eval_frame));
         if let Some(table) = cc_table {
             let prev = self.prev_cc.replace(table);
             if let Some(prev) = prev
@@ -701,9 +712,23 @@ impl AudioSource for EngineTrackSource {
                         );
                     }
                 }
+            } else if sfz.is_none()
+                && let Some(cc_probe) = self.cc.as_ref()
+            {
+                for controller in cc_probe.active_controllers() {
+                    let new = table[usize::from(controller)];
+                    let cached = &mut self.prev_folk_cc[usize::from(controller)];
+                    if *cached != Some(new) {
+                        *cached = Some(new);
+                        let _ =
+                            self.engine
+                                .set_track_cc(self.track, controller, f32::from(new), None);
+                    }
+                }
             }
         } else {
             self.prev_cc = None;
+            self.prev_folk_cc = [None; 128];
         }
         let source_panned = channels == 2
             && sfz.is_some_and(|plan| {

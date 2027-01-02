@@ -206,6 +206,9 @@ pub struct ModalResonator {
     b2: [f32; MAX_MODES],
     a1: [f32; MAX_MODES],
     a2: [f32; MAX_MODES],
+    base_w0: [f32; MAX_MODES],
+    two_r: [f32; MAX_MODES],
+    cur_pitch_ratio: f32,
     v1: [f32; MAX_MODES],
     v2: [f32; MAX_MODES],
     in_coupling: [f32; MAX_MODES],
@@ -229,6 +232,9 @@ impl ModalResonator {
             b2: [0.0; MAX_MODES],
             a1: [0.0; MAX_MODES],
             a2: [0.0; MAX_MODES],
+            base_w0: [0.0; MAX_MODES],
+            two_r: [0.0; MAX_MODES],
+            cur_pitch_ratio: 1.0,
             v1: [0.0; MAX_MODES],
             v2: [0.0; MAX_MODES],
             in_coupling: [0.0; MAX_MODES],
@@ -307,6 +313,8 @@ impl ModalResonator {
             me.b2[slot] = -modal_b0;
             me.a1[slot] = f.a1;
             me.a2[slot] = f.a2;
+            me.base_w0[slot] = core::f32::consts::TAU * (freq / sr);
+            me.two_r[slot] = 2.0 * libm::sqrtf(f.a2.max(0.0));
             let (g_in, g_out) = match model {
                 ModalModel::String | ModalModel::Beam => (
                     mode_shape_1d((i + 1) as u32, params.excitation_x),
@@ -345,6 +353,25 @@ impl ModalResonator {
             out_coupling: self.out_coupling[index],
             gain_compensation: self.gains[index],
         })
+    }
+
+    /// 实时/离线连续弯音倍率（零堆分配，保留共振器状态无咔哒平滑旋转极点角频率）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        if (r - self.cur_pitch_ratio).abs() < 1e-5 {
+            return;
+        }
+        self.cur_pitch_ratio = r;
+        let n = self.active.min(MAX_MODES);
+        for i in 0..n {
+            let w = (self.base_w0[i] * r).clamp(1e-4, core::f32::consts::PI * 0.96);
+            self.a1[i] = -self.two_r[i] * libm::cosf(w);
+        }
     }
 
     /// 设置激励强度的目标值（velocity 映射后；内部做一阶平滑）。
@@ -938,6 +965,20 @@ impl ModalVoice {
             ModalExcitation::NoiseBurst => self.noise.restart(),
             ModalExcitation::Mallet => self.mallet.restart(),
             ModalExcitation::Bowed => self.bow.restart(sample_rate),
+        }
+    }
+
+    /// 设置实时/离线连续弯音偏移（单位：音分 `±4800`，零堆分配）。
+    #[inline]
+    pub fn set_pitch_bend_cents(&mut self, cents: f32) {
+        let ratio = if cents.is_finite() && cents.abs() > 1e-4 {
+            libm::powf(2.0, cents.clamp(-4800.0, 4800.0) / 1200.0)
+        } else {
+            1.0
+        };
+        self.resonator.set_pitch_ratio(ratio);
+        if self.coupling > 0.0 {
+            self.resonator_b.set_pitch_ratio(ratio);
         }
     }
 

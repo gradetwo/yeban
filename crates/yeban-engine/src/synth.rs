@@ -1725,11 +1725,15 @@ struct ModalVoiceSlot {
     law_voice: ModalInstrumentVoice,
     using_law: bool,
     active: bool,
+    /// 音符起音绝对帧号（用于逐音 `PitchShape` 局部时间求值）。
+    start_sample: u64,
     /// `u64::MAX` = 实时按键（由 `note_off` 收 gate）；有限值 = 时间轴音符终点。
     gate_end: u64,
     /// gate 是否已经被松键/踏板**明确关闭**（实时松键时走带可能停着，`now` 不再
     gate_closed: bool,
     pitch: u8,
+    /// 音符弯音/滑音形状索引（`NO_PITCH_SHAPE` = 无曲线）。
+    pitch_shape: u16,
     /// 输出增益（**不含力度**；力度已在 `ModalVoice` / `ModalInstrumentVoice` 内部定激励强度）。
     gain: f32,
     quiet_frames: u32,
@@ -1744,6 +1748,10 @@ struct ModalVoicePool {
     next: usize,
     steals: u64,
     quiet_limit: u32,
+    /// 实时弯音轮偏移（音分）。
+    live_bend_cents: f32,
+    /// MPE 通道弯音偏移（音分）。
+    mpe_bend_cents: f32,
     /// 偷音时退出的旧共振体（128 采样平滑淡出，零分配防咔哒）。
     retiring: Option<(ModalVoice, f32, u16)>,
     /// 偷音时退出的旧 72 字节立体声共振体（128 采样平滑淡出，零分配防咔哒）。
@@ -1761,9 +1769,11 @@ impl ModalVoicePool {
                 law_voice: ModalInstrumentVoice::new(),
                 using_law: false,
                 active: false,
+                start_sample: 0,
                 gate_end: u64::MAX,
                 gate_closed: false,
                 pitch: 0,
+                pitch_shape: NO_PITCH_SHAPE,
                 gain: 0.0,
                 quiet_frames: 0,
             }),
@@ -1773,10 +1783,33 @@ impl ModalVoicePool {
             steals: 0,
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             quiet_limit: (sample_rate * 0.05).max(64.0) as u32,
+            live_bend_cents: 0.0,
+            mpe_bend_cents: 0.0,
             retiring: None,
             retiring_law: None,
             dirty: false,
         }
+    }
+
+    fn set_live_bend_cents(&mut self, cents: f32) {
+        self.live_bend_cents = if cents.is_finite() {
+            cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+    }
+
+    fn set_mpe_bend_cents(&mut self, cents: f32) {
+        self.mpe_bend_cents = if cents.is_finite() {
+            cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+    }
+
+    #[inline]
+    fn total_live_bend_cents(&self) -> f32 {
+        (self.live_bend_cents + self.mpe_bend_cents).clamp(-4800.0, 4800.0)
     }
 
     const fn armed(&self) -> bool {
@@ -1817,8 +1850,10 @@ impl ModalVoicePool {
         }
         for slot in &mut self.voices {
             slot.active = false;
+            slot.start_sample = 0;
             slot.gate_end = u64::MAX;
             slot.gate_closed = false;
+            slot.pitch_shape = NO_PITCH_SHAPE;
             slot.gain = 0.0;
             slot.quiet_frames = 0;
         }
@@ -1877,6 +1912,28 @@ impl ModalVoicePool {
         freq_hz: f32,
         output_gain: f32,
     ) -> bool {
+        self.note_on_with_pitch(
+            0,
+            gate_end,
+            pitch,
+            velocity,
+            freq_hz,
+            output_gain,
+            NO_PITCH_SHAPE,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn note_on_with_pitch(
+        &mut self,
+        start_sample: u64,
+        gate_end: u64,
+        pitch: u8,
+        velocity: u8,
+        freq_hz: f32,
+        output_gain: f32,
+        pitch_shape: u16,
+    ) -> bool {
         let tone = some_or_return!(self.tone, false);
         if velocity == 0 || output_gain == 0.0 || !output_gain.is_finite() {
             return false;
@@ -1908,10 +1965,14 @@ impl ModalVoicePool {
                 ));
             }
         }
+        let total_bend = self.total_live_bend_cents();
         let slot = &mut self.voices[index];
         if let Some(law) = tone.law {
             slot.law_voice
-                .note_on(self.sample_rate, &law, pitch, velocity);
+                .note_on_hz(self.sample_rate, &law, freq_hz, velocity);
+            if total_bend != 0.0 {
+                slot.law_voice.set_pitch_bend_cents(total_bend);
+            }
             slot.using_law = true;
         } else {
             if slot.voice.excitation() != tone.excitation {
@@ -1924,13 +1985,18 @@ impl ModalVoicePool {
                 velocity,
                 &tone.params,
             );
+            if total_bend != 0.0 {
+                slot.voice.set_pitch_bend_cents(total_bend);
+            }
             slot.using_law = false;
         }
         slot.active = true;
         self.dirty = true;
+        slot.start_sample = start_sample;
         slot.gate_end = gate_end;
         slot.gate_closed = false;
         slot.pitch = pitch;
+        slot.pitch_shape = pitch_shape;
         slot.gain = output_gain;
         slot.quiet_frames = 0;
         stole
@@ -1938,6 +2004,16 @@ impl ModalVoicePool {
 
     /// 把本池的活动声部**累加**进单声道 `out`（不清零）。
     fn render(&mut self, position: u64, out: &mut [f32]) {
+        self.render_with_pitch(position, out, None);
+    }
+
+    /// 把本池的活动声部**累加**进单声道 `out`（支持逐音 `PitchShape` 弯音/滑音探针与实时弯音轮）。
+    fn render_with_pitch(
+        &mut self,
+        position: u64,
+        out: &mut [f32],
+        pitch_probe: Option<&dyn Fn(u16, u64) -> f32>,
+    ) {
         let len = out.len();
         if len == 0 {
             return;
@@ -1966,6 +2042,7 @@ impl ModalVoicePool {
             }
         }
         let block_end = position.saturating_add(len as u64);
+        let live_bend = self.total_live_bend_cents();
         for slot in &mut self.voices {
             if !slot.active {
                 continue;
@@ -1977,15 +2054,38 @@ impl ModalVoicePool {
             } else {
                 len
             };
+            let active_probe = pitch_probe.filter(|_| slot.pitch_shape != NO_PITCH_SHAPE);
             if slot.using_law {
-                for sample in &mut out[..split] {
+                if active_probe.is_none() {
+                    slot.law_voice.set_pitch_bend_cents(live_bend);
+                }
+                for (i, sample) in out[..split].iter_mut().enumerate() {
+                    if let Some(probe) = active_probe
+                        && (i & 15) == 0
+                    {
+                        let local = position
+                            .saturating_add(i as u64)
+                            .saturating_sub(slot.start_sample);
+                        slot.law_voice
+                            .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                    }
                     let (l, r) = slot.law_voice.process_stereo();
                     *sample += 0.5 * (l + r) * slot.gain;
                 }
                 if split < len {
                     slot.law_voice.note_off();
                     let mut tail_max = 0.0_f32;
-                    for sample in &mut out[split..] {
+                    for (offset, sample) in out[split..].iter_mut().enumerate() {
+                        let i = split + offset;
+                        if let Some(probe) = active_probe
+                            && (i & 15) == 0
+                        {
+                            let local = position
+                                .saturating_add(i as u64)
+                                .saturating_sub(slot.start_sample);
+                            slot.law_voice
+                                .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                        }
                         let (l, r) = slot.law_voice.process_stereo();
                         let m = 0.5 * (l + r) * slot.gain;
                         tail_max = tail_max.max(m.abs());
@@ -2003,12 +2103,49 @@ impl ModalVoicePool {
                     }
                 }
             } else {
+                if active_probe.is_none() {
+                    slot.voice.set_pitch_bend_cents(live_bend);
+                }
                 if split > 0 {
-                    slot.voice.process_block_add(&mut out[..split], slot.gain);
+                    if let Some(probe) = active_probe {
+                        let mut i = 0usize;
+                        while i < split {
+                            let chunk_end = (i + 16).min(split);
+                            let local = position
+                                .saturating_add(i as u64)
+                                .saturating_sub(slot.start_sample);
+                            slot.voice
+                                .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                            slot.voice
+                                .process_block_add(&mut out[i..chunk_end], slot.gain);
+                            i = chunk_end;
+                        }
+                    } else {
+                        slot.voice.process_block_add(&mut out[..split], slot.gain);
+                    }
                 }
                 if split < len {
                     slot.voice.note_off();
-                    let tail_max = slot.voice.process_block_add(&mut out[split..], slot.gain);
+                    let tail_max = if let Some(probe) = active_probe {
+                        let mut tmax = 0.0_f32;
+                        let mut i = split;
+                        while i < len {
+                            let chunk_end = (i + 16).min(len);
+                            let local = position
+                                .saturating_add(i as u64)
+                                .saturating_sub(slot.start_sample);
+                            slot.voice
+                                .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                            tmax = tmax.max(
+                                slot.voice
+                                    .process_block_add(&mut out[i..chunk_end], slot.gain),
+                            );
+                            i = chunk_end;
+                        }
+                        tmax
+                    } else {
+                        slot.voice.process_block_add(&mut out[split..], slot.gain)
+                    };
                     let tail_frames = (len - split) as u32;
                     if tail_max < 1e-6 {
                         slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
@@ -2024,8 +2161,14 @@ impl ModalVoicePool {
         }
     }
 
-    /// 原生立体声渲染（`ModalInstrumentVoice` 输出独立左右腔体与微合唱，`ModalVoice` 镜像到双声道）。
-    fn render_stereo(&mut self, position: u64, out_l: &mut [f32], out_r: &mut [f32]) {
+    /// 原生立体声渲染（支持逐音 `PitchShape` 弯音/滑音探针与实时弯音轮）。
+    fn render_stereo_with_pitch(
+        &mut self,
+        position: u64,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        pitch_probe: Option<&dyn Fn(u16, u64) -> f32>,
+    ) {
         let len = out_l.len().min(out_r.len());
         if len == 0 {
             return;
@@ -2057,6 +2200,7 @@ impl ModalVoicePool {
             }
         }
         let block_end = position.saturating_add(len as u64);
+        let live_bend = self.total_live_bend_cents();
         for slot in &mut self.voices {
             if !slot.active {
                 continue;
@@ -2068,8 +2212,21 @@ impl ModalVoicePool {
             } else {
                 len
             };
+            let active_probe = pitch_probe.filter(|_| slot.pitch_shape != NO_PITCH_SHAPE);
             if slot.using_law {
+                if active_probe.is_none() {
+                    slot.law_voice.set_pitch_bend_cents(live_bend);
+                }
                 for i in 0..split {
+                    if let Some(probe) = active_probe
+                        && (i & 15) == 0
+                    {
+                        let local = position
+                            .saturating_add(i as u64)
+                            .saturating_sub(slot.start_sample);
+                        slot.law_voice
+                            .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                    }
                     let (l, r) = slot.law_voice.process_stereo();
                     out_l[i] += l * slot.gain;
                     out_r[i] += r * slot.gain;
@@ -2078,6 +2235,15 @@ impl ModalVoicePool {
                     slot.law_voice.note_off();
                     let mut tail_max = 0.0_f32;
                     for i in split..len {
+                        if let Some(probe) = active_probe
+                            && (i & 15) == 0
+                        {
+                            let local = position
+                                .saturating_add(i as u64)
+                                .saturating_sub(slot.start_sample);
+                            slot.law_voice
+                                .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                        }
                         let (l, r) = slot.law_voice.process_stereo();
                         let sl = l * slot.gain;
                         let sr = r * slot.gain;
@@ -2097,7 +2263,19 @@ impl ModalVoicePool {
                     }
                 }
             } else {
+                if active_probe.is_none() {
+                    slot.voice.set_pitch_bend_cents(live_bend);
+                }
                 for i in 0..split {
+                    if let Some(probe) = active_probe
+                        && (i & 15) == 0
+                    {
+                        let local = position
+                            .saturating_add(i as u64)
+                            .saturating_sub(slot.start_sample);
+                        slot.voice
+                            .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                    }
                     let s = slot.voice.process() * slot.gain;
                     out_l[i] += s;
                     out_r[i] += s;
@@ -2106,6 +2284,15 @@ impl ModalVoicePool {
                     slot.voice.note_off();
                     let mut tail_max = 0.0_f32;
                     for i in split..len {
+                        if let Some(probe) = active_probe
+                            && (i & 15) == 0
+                        {
+                            let local = position
+                                .saturating_add(i as u64)
+                                .saturating_sub(slot.start_sample);
+                            slot.voice
+                                .set_pitch_bend_cents(probe(slot.pitch_shape, local) + live_bend);
+                        }
                         let s = slot.voice.process() * slot.gain;
                         tail_max = tail_max.max(s.abs());
                         out_l[i] += s;
@@ -2146,7 +2333,11 @@ struct FolkVoiceChannel {
     tone: Option<FolkTone>,
     voice: FolkVoice,
     current_pitch: Option<u8>,
+    start_sample: u64,
     end_sample: u64,
+    pitch_shape: u16,
+    live_bend_cents: f32,
+    mpe_bend_cents: f32,
     output_gain: f32,
     live: bool,
 }
@@ -2158,7 +2349,11 @@ impl FolkVoiceChannel {
             tone: None,
             voice: FolkVoice::new(),
             current_pitch: None,
+            start_sample: 0,
             end_sample: 0,
+            pitch_shape: NO_PITCH_SHAPE,
+            live_bend_cents: 0.0,
+            mpe_bend_cents: 0.0,
             output_gain: 1.0,
             live: false,
         }
@@ -2203,7 +2398,9 @@ impl FolkVoiceChannel {
     fn silence(&mut self) {
         self.voice.reset();
         self.current_pitch = None;
+        self.start_sample = 0;
         self.end_sample = 0;
+        self.pitch_shape = NO_PITCH_SHAPE;
         self.live = false;
     }
 
@@ -2213,7 +2410,11 @@ impl FolkVoiceChannel {
         self.tone = None;
         self.voice.reset();
         self.current_pitch = None;
+        self.start_sample = 0;
         self.end_sample = 0;
+        self.pitch_shape = NO_PITCH_SHAPE;
+        self.live_bend_cents = 0.0;
+        self.mpe_bend_cents = 0.0;
         self.output_gain = 1.0;
         self.live = false;
     }
@@ -2221,6 +2422,33 @@ impl FolkVoiceChannel {
     /// 实时响应 MIDI CC（CC1 揉弦 / CC5 滑音时长 / CC11 表达力度 / CC20 技法开关 / CC68 连奏踏板）。
     fn set_cc(&mut self, cc: u8, value: u8) {
         self.voice.set_midi_cc(cc, value);
+    }
+
+    /// 设置实时弯音轮偏移（音分）。
+    fn set_live_bend_cents(&mut self, cents: f32) {
+        self.live_bend_cents = if cents.is_finite() {
+            cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+        self.voice
+            .set_pitch_bend_cents(self.total_live_bend_cents());
+    }
+
+    /// 设置 MPE 通道弯音偏移（音分）。
+    fn set_mpe_bend_cents(&mut self, cents: f32) {
+        self.mpe_bend_cents = if cents.is_finite() {
+            cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+        self.voice
+            .set_pitch_bend_cents(self.total_live_bend_cents());
+    }
+
+    #[inline]
+    fn total_live_bend_cents(&self) -> f32 {
+        (self.live_bend_cents + self.mpe_bend_cents).clamp(-4800.0, 4800.0)
     }
 
     /// 处理低八度键位切换（`C0..=F0`，MIDI `12..=17`）：返回 `true` 表示该音符已作为演奏技法键位消费。
@@ -2254,6 +2482,28 @@ impl FolkVoiceChannel {
         freq_hz: f32,
         output_gain: f32,
     ) {
+        self.note_on_with_pitch(
+            0,
+            end_sample,
+            pitch,
+            velocity,
+            freq_hz,
+            output_gain,
+            NO_PITCH_SHAPE,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn note_on_with_pitch(
+        &mut self,
+        start_sample: u64,
+        end_sample: u64,
+        pitch: u8,
+        velocity: u8,
+        freq_hz: f32,
+        output_gain: f32,
+        pitch_shape: u16,
+    ) {
         let Some(tone) = self.tone else {
             return;
         };
@@ -2264,10 +2514,15 @@ impl FolkVoiceChannel {
             return;
         }
         let legato = self.voice.is_active();
+        // 重置上一音可能残留的逐音弯音偏移（保留实时弯音轮/MPE）。
+        self.voice
+            .set_pitch_bend_cents(self.total_live_bend_cents());
         self.voice
             .note_on_hz(self.sample_rate, &tone.law, freq_hz, velocity, legato);
         self.current_pitch = Some(pitch);
+        self.start_sample = start_sample;
         self.end_sample = end_sample;
+        self.pitch_shape = pitch_shape;
         self.output_gain = output_gain;
         self.live = end_sample == u64::MAX;
     }
@@ -2281,14 +2536,40 @@ impl FolkVoiceChannel {
         false
     }
 
+    #[cfg(test)]
     fn render_stereo(&mut self, position: u64, out_l: &mut [f32], out_r: &mut [f32]) {
+        self.render_stereo_with_pitch(position, out_l, out_r, None);
+    }
+
+    fn render_stereo_with_pitch(
+        &mut self,
+        position: u64,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        pitch_probe: Option<&dyn Fn(u16, u64) -> f32>,
+    ) {
         let n = out_l.len().min(out_r.len());
         if !self.voice.is_active() {
             out_l[..n].fill(0.0);
             out_r[..n].fill(0.0);
             return;
         }
+        let active_probe = pitch_probe.filter(|_| self.pitch_shape != NO_PITCH_SHAPE);
+        if active_probe.is_none() {
+            self.voice
+                .set_pitch_bend_cents(self.total_live_bend_cents());
+        }
         for i in 0..n {
+            if let Some(probe) = active_probe
+                && (i & 15) == 0
+            {
+                let local = position
+                    .saturating_add(i as u64)
+                    .saturating_sub(self.start_sample);
+                self.voice.set_pitch_bend_cents(
+                    probe(self.pitch_shape, local) + self.total_live_bend_cents(),
+                );
+            }
             if !self.live
                 && self.end_sample != u64::MAX
                 && position.saturating_add(i as u64) >= self.end_sample
@@ -2302,11 +2583,35 @@ impl FolkVoiceChannel {
     }
 
     fn render(&mut self, position: u64, out: &mut [f32]) {
+        self.render_with_pitch(position, out, None);
+    }
+
+    fn render_with_pitch(
+        &mut self,
+        position: u64,
+        out: &mut [f32],
+        pitch_probe: Option<&dyn Fn(u16, u64) -> f32>,
+    ) {
         if !self.voice.is_active() {
             out.fill(0.0);
             return;
         }
+        let active_probe = pitch_probe.filter(|_| self.pitch_shape != NO_PITCH_SHAPE);
+        if active_probe.is_none() {
+            self.voice
+                .set_pitch_bend_cents(self.total_live_bend_cents());
+        }
         for (i, sample) in out.iter_mut().enumerate() {
+            if let Some(probe) = active_probe
+                && (i & 15) == 0
+            {
+                let local = position
+                    .saturating_add(i as u64)
+                    .saturating_sub(self.start_sample);
+                self.voice.set_pitch_bend_cents(
+                    probe(self.pitch_shape, local) + self.total_live_bend_cents(),
+                );
+            }
             if !self.live
                 && self.end_sample != u64::MAX
                 && position.saturating_add(i as u64) >= self.end_sample
@@ -3169,6 +3474,10 @@ impl SynthEngine {
         if self.slots[index].folk.armed() {
             self.slots[index].folk.set_cc(11, cc11);
             self.slots[index].folk.set_cc(74, cc74);
+            self.slots[index].folk.set_mpe_bend_cents(bend * 100.0);
+        }
+        if self.slots[index].modal.armed() {
+            self.slots[index].modal.set_mpe_bend_cents(bend * 100.0);
         }
         self.slots[index]
             .synth
@@ -3409,6 +3718,12 @@ impl SynthEngine {
         self.slot_index(track).map(|index| self.slots[index].tone)
     }
 
+    /// 判断 MIDI CC 控制器编号是否被民族物理建模乐器（`yeban-folk`）原生消费。
+    #[must_use]
+    pub const fn is_folk_supported_midi_cc(controller: u8) -> bool {
+        matches!(controller, 1 | 2 | 5 | 11 | 20 | 64 | 68 | 74)
+    }
+
     /// 判断内置乐器参数名是否支持离线逐块自动化（大小写不敏感）。
     #[must_use]
     pub fn is_automatable_instrument_param(name: &str) -> bool {
@@ -3582,10 +3897,14 @@ impl SynthEngine {
                 let cents = crate::bend_state::PitchWheel::synth_cents_for(wheel);
                 self.slots[index].synth.set_live_bend_cents(cents);
                 self.slots[index].sfz.set_pitch_wheel(Some(wheel));
+                self.slots[index].folk.set_live_bend_cents(cents);
+                self.slots[index].modal.set_live_bend_cents(cents);
             }
             _ => {
                 self.slots[index].synth.set_live_bend_cents(0.0);
                 self.slots[index].sfz.set_pitch_wheel(None);
+                self.slots[index].folk.set_live_bend_cents(0.0);
+                self.slots[index].modal.set_live_bend_cents(0.0);
             }
         }
         let position = self.position;
@@ -4627,12 +4946,14 @@ fn render_slot_core(
                             } else {
                                 0.0
                             };
-                            slot.folk.note_on(
+                            slot.folk.note_on_with_pitch(
+                                note.start_sample(),
                                 note.end_sample(),
                                 note.pitch(),
                                 note.velocity(),
                                 note.freq_hz(),
                                 output_gain,
+                                note.pitch_shape(),
                             );
                             if note.velocity() > 0 && output_gain > 0.0 {
                                 notes_triggered = notes_triggered.saturating_add(1);
@@ -4645,12 +4966,14 @@ fn render_slot_core(
                             } else {
                                 0.0
                             };
-                            let _ = slot.modal.note_on(
+                            let _ = slot.modal.note_on_with_pitch(
+                                note.start_sample(),
                                 note.end_sample(),
                                 note.pitch(),
                                 note.velocity(),
                                 note.freq_hz(),
                                 output_gain,
+                                note.pitch_shape(),
                             );
                             if note.velocity() > 0 && output_gain > 0.0 {
                                 notes_triggered = notes_triggered.saturating_add(1);
@@ -4741,23 +5064,43 @@ fn render_slot_core(
             None if slot.folk.armed() => {
                 slot.sfz.silence();
                 slot.modal.silence();
+                let bend_probe = |shape: u16, local: u64| {
+                    schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
+                };
+                let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = match schedule {
+                    Some(schedule) if schedule.has_pitch_shapes() => {
+                        Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
+                    }
+                    _ => None,
+                };
                 match out_r.as_deref_mut() {
                     Some(right) => {
-                        slot.folk.render_stereo(position, out, right);
+                        slot.folk
+                            .render_stereo_with_pitch(position, out, right, pitch_probe);
                         drum_stereo_written = true;
                     }
-                    None => slot.folk.render(position, out),
+                    None => slot.folk.render_with_pitch(position, out, pitch_probe),
                 }
             }
             None if slot.modal.armed() => {
                 slot.sfz.silence();
                 slot.folk.silence();
+                let bend_probe = |shape: u16, local: u64| {
+                    schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
+                };
+                let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = match schedule {
+                    Some(schedule) if schedule.has_pitch_shapes() => {
+                        Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
+                    }
+                    _ => None,
+                };
                 match out_r.as_deref_mut() {
                     Some(right) => {
-                        slot.modal.render_stereo(position, out, right);
+                        slot.modal
+                            .render_stereo_with_pitch(position, out, right, pitch_probe);
                         drum_stereo_written = true;
                     }
-                    None => slot.modal.render(position, out),
+                    None => slot.modal.render_with_pitch(position, out, pitch_probe),
                 }
             }
             None => {
@@ -5470,5 +5813,92 @@ mod timbre_law_engine_tests {
             diff > 1e-2,
             "synth morph + macro should audibly change rendered waveform"
         );
+    }
+
+    #[test]
+    fn modal_law_voice_honors_microtonal_freq_hz_not_integer_pitch() {
+        let dev = builtin_modal_law_device(EntityId::new(), 0);
+        let tone = ToneParams::from_devices(&[dev]);
+        let modal_tone = tone.modal().expect("modal law tone");
+
+        let mut pool_a = ModalVoicePool::new(48_000.0);
+        pool_a.set_params(Some(modal_tone));
+        pool_a.note_on(24_000, 60, 100, 261.6256, 1.0);
+        let mut out_a = vec![0.0_f32; 4096];
+        pool_a.render(0, &mut out_a);
+
+        // 相同整数 pitch=60，但传入 +50 cents 微分音 freq_hz
+        let mut pool_b = ModalVoicePool::new(48_000.0);
+        pool_b.set_params(Some(modal_tone));
+        pool_b.note_on(24_000, 60, 100, 261.6256 * 2.0_f32.powf(50.0 / 1200.0), 1.0);
+        let mut out_b = vec![0.0_f32; 4096];
+        pool_b.render(0, &mut out_b);
+
+        let diff_sq: f64 = out_a
+            .iter()
+            .zip(&out_b)
+            .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+            .sum();
+        assert!(
+            diff_sq > 1e-2,
+            "ModalVoicePool must honor freq_hz (tune_cents) for ModalInstrumentVoice: diff_sq={diff_sq}"
+        );
+    }
+
+    #[test]
+    fn live_pitch_wheel_and_mpe_bend_affect_folk_and_modal_live_voices() {
+        let folk_dev = builtin_folk_law_device(EntityId::new(), 0);
+        let modal_dev = builtin_modal_law_device(EntityId::new(), 4);
+
+        for (label, dev) in [("folk", folk_dev), ("modal", modal_dev)] {
+            let track = EntityId::new();
+            let tone = ToneParams::from_devices(&[dev]);
+
+            let render_live = |use_wheel: bool, use_mpe: bool| -> Vec<f32> {
+                let mut engine = SynthEngine::with_track_slots(48_000, 2);
+                engine.begin_snapshot(
+                    48_000,
+                    std::iter::once(&track),
+                    std::iter::once((&track, &tone)),
+                    std::iter::empty(),
+                );
+                engine.slots[0].gain_scale = 1.0;
+                let _ = engine.note_on(track, 69, 100);
+                if use_wheel {
+                    engine.set_live_pitch_bend(track, 127);
+                }
+                if use_mpe {
+                    assert!(engine.set_mpe_expression(track, 0, 4.0, 0.8, 0.5));
+                }
+                let mut buf = vec![0.0_f32; 4096];
+                for chunk in buf.chunks_mut(128) {
+                    engine.render_live_voices(track, chunk);
+                }
+                buf
+            };
+
+            let flat = render_live(false, false);
+            let wheel = render_live(true, false);
+            let mpe = render_live(false, true);
+
+            let wheel_diff: f64 = flat
+                .iter()
+                .zip(&wheel)
+                .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+                .sum();
+            let mpe_diff: f64 = flat
+                .iter()
+                .zip(&mpe)
+                .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+                .sum();
+            assert!(
+                wheel_diff > 1e-3,
+                "{label} live pitch wheel must shift live voice audio: diff={wheel_diff}"
+            );
+            assert!(
+                mpe_diff > 1e-3,
+                "{label} MPE pitch bend must shift live voice audio: diff={mpe_diff}"
+            );
+        }
     }
 }

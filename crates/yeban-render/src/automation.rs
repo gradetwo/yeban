@@ -1718,6 +1718,18 @@ pub fn applicable_instrument_device_param(
     ))
 }
 
+/// 轨道是否挂有未旁路的民族物理建模内置乐器（`folk_preset` 识别键）。
+fn track_has_active_folk_instrument(track: &yeban_model::TrackV3) -> bool {
+    track.devices.iter().any(|device| {
+        !device.bypassed
+            && device.kind == yeban_model::DeviceKind::InternalInstrument
+            && device
+                .params
+                .iter()
+                .any(|param| param.name.trim().eq_ignore_ascii_case("folk_preset"))
+    })
+}
+
 /// 一条 `DeviceParam` 泳道是否**会被**接上（MCP 的 `AutomationReport` 用）。
 #[must_use]
 pub fn device_param_lane_is_applicable(
@@ -1803,16 +1815,20 @@ pub fn unsupported_lane_reason(
                 Some(LaneResidual::BusTrack)
             }
         }
-        AutomationTarget::MidiCc { track_id, .. } => {
+        AutomationTarget::MidiCc {
+            track_id,
+            controller,
+            ..
+        } => {
             if !source_nodes.contains(track_id) {
                 Some(LaneResidual::BusTrack)
-            } else if project
-                .tracks
-                .get(track_id)
-                .is_some_and(|track| track.sampler.is_some())
-            {
-                // 仅绑了 SFZ 采样器的轨道在离线引擎里真正消费 CC 探针；
-                // 内置合成器/插件/纯音频轨没有 CC 消费者，不能虚报 applied。
+            } else if project.tracks.get(track_id).is_some_and(|track| {
+                track.sampler.is_some()
+                    || (track_has_active_folk_instrument(track)
+                        && yeban_engine::synth::SynthEngine::is_folk_supported_midi_cc(*controller))
+            }) {
+                // SFZ 采样器轨消费全部 CC 探针；民族物理建模轨（yeban-folk）消费
+                // CC1/2/5/11/20/64/68/74；其余内置合成器/插件/音频轨或未支持的 CC 不虚报 applied。
                 None
             } else {
                 Some(LaneResidual::MidiCcInert)
@@ -2769,6 +2785,11 @@ impl CcProbe {
     #[must_use]
     pub fn controllers(&self) -> usize {
         self.lanes.len()
+    }
+
+    /// 枚举本探针中实际存在自动化/调制泳道的 MIDI CC 控制器编号（不含未自动化的零值占位项）。
+    pub fn active_controllers(&self) -> impl Iterator<Item = u8> + '_ {
+        self.lanes.iter().map(|lane| lane.controller)
     }
 
     /// 已被求值的块数（读数用）。

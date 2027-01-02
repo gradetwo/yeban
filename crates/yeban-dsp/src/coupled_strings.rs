@@ -216,6 +216,7 @@ struct DualPolPluckedString {
     detune_h: f32,
     last_vp_v: f32,
     last_vp_h: f32,
+    pitch_ratio: f32,
 }
 
 impl DualPolPluckedString {
@@ -241,6 +242,7 @@ impl DualPolPluckedString {
             detune_h: 1.00065, // 极化间微小频差产生自然走韵拍频
             last_vp_v: 0.0,
             last_vp_h: 0.0,
+            pitch_ratio: 1.0,
         }
     }
 
@@ -253,6 +255,16 @@ impl DualPolPluckedString {
         self.glide_total = 0;
         self.last_vp_v = 0.0;
         self.last_vp_h = 0.0;
+        self.pitch_ratio = 1.0;
+    }
+
+    #[inline]
+    fn set_pitch_ratio(&mut self, ratio: f32) {
+        self.pitch_ratio = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
     }
 
     fn start_smooth_glide(&mut self, target_hz: f32, delay_s: f32, glide_s: f32, fs: f32) {
@@ -307,7 +319,8 @@ impl DualPolPluckedString {
                 self.glide_total = 0;
             }
         }
-        let eff_freq = (self.cur_freq * (1.0 + delta_d_ratio)).clamp(50.0, 2600.0);
+        let eff_freq =
+            (self.cur_freq * self.pitch_ratio * (1.0 + delta_d_ratio)).clamp(50.0, 2600.0);
         // 扣除环路低通相位群延迟 ~lp_alpha/(1-lp_alpha) 保证音高精准
         let lp_comp = self.lp_alpha / (1.0 - self.lp_alpha).max(0.1);
         let d_v = (fs / eff_freq - lp_comp).max(4.0);
@@ -369,6 +382,14 @@ pub struct CoupledGuqinEngine {
 }
 
 impl CoupledGuqinEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9973,
@@ -1047,6 +1068,14 @@ pub struct CoupledPipaEngine {
 }
 
 impl CoupledPipaEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数（明快珠玉颗粒感，短促利落余振防自激）。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9936,
@@ -1264,6 +1293,14 @@ pub struct CoupledTangWuxianPipaEngine {
 }
 
 impl CoupledTangWuxianPipaEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 唐五弦直项指弹蚕丝默认物理参数（柔美、清润、古朴、长余韵）。
     // 40 维 HL 标定参数（loss=0.000，瘦长紫檀薄腔徒指清亮秀雅）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -1519,6 +1556,14 @@ pub struct CoupledTangQuxiangPipaEngine {
 }
 
 impl CoupledTangQuxiangPipaEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 唐代四弦曲项大拨默认物理参数（浑厚、古朴、大共鸣箱、宽面木拨）。
     // 40 维 HL 标定参数（loss=0.000，深梨大箱横抱大拨子浑厚颗粒感）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -1714,6 +1759,14 @@ pub struct CoupledSanxianEngine {
 }
 
 impl CoupledSanxianEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9976,
@@ -1832,6 +1885,14 @@ pub struct CoupledGuzhengEngine {
 }
 
 impl CoupledGuzhengEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数（清亮流水古筝音色）。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9986,
@@ -1983,6 +2044,14 @@ pub struct CoupledTangSeEngine {
 }
 
 impl CoupledTangSeEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数（厚重温润蚕丝指弹古瑟）。
     // 40 维 HL 标定参数（宽深桐梓箱粗蚕丝弦，动态 24.7 dB、零削波）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -2136,6 +2205,14 @@ pub struct CoupledTangKonghouEngine {
 }
 
 impl CoupledTangKonghouEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 默认标定参数（空灵澄澈丝弦竖箜篌）。
     // 40 维 HL 标定验证（loss=0.000，清澈空灵无码丝弦）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -2674,6 +2751,14 @@ pub struct CoupledZhongruanEngine {
 }
 
 impl CoupledZhongruanEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 中阮默认标定参数（浑厚圆润丝弦/尼龙缠弦 + 圆润拨片触弦）。
     /// 中阮 40 维 HL 标定耦合参数（loss=0.424，圆月木箱醇厚次中音 + 流畅轮拨）。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -2836,6 +2921,14 @@ pub struct CoupledTangZhengEngine {
 }
 
 impl CoupledTangZhengEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 公共物理建模接口/参数。
     // 40 维 HL 标定参数（loss=0.003，温润唐制十三弦丝弦余韵）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
@@ -2975,6 +3068,14 @@ pub struct CoupledTangRuanxianEngine {
 }
 
 impl CoupledTangRuanxianEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，直接缩放双极化波导有效弦长）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        for s in &mut self.strings {
+            s.set_pitch_ratio(ratio);
+        }
+    }
+
     /// 公共物理建模接口/参数。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9964,

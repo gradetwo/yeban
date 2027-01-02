@@ -25,6 +25,8 @@ struct ModalResonator {
     b0: f32,
     re: f32,
     im: f32,
+    base_w: f32,
+    pole_r: f32,
 }
 
 impl ModalResonator {
@@ -36,6 +38,8 @@ impl ModalResonator {
             b0: 0.0,
             re: 0.0,
             im: 0.0,
+            base_w: 0.0,
+            pole_r: 0.0,
         }
     }
 
@@ -46,6 +50,8 @@ impl ModalResonator {
         let tau = (t60_s / 6.907_755_4).max(0.004);
         let r = libm::expf(-1.0 / (tau * fs)).clamp(0.0, 0.999_985);
         let w = TWO_PI * (f / fs);
+        self.base_w = w;
+        self.pole_r = r;
         self.c = r * libm::cosf(w);
         self.s = r * libm::sinf(w);
         self.b0 = gain * (1.0 - r);
@@ -59,9 +65,21 @@ impl ModalResonator {
         let tau = (t60_s / 6.907_755_4).max(0.004);
         let r = libm::expf(-1.0 / (tau * fs)).clamp(0.0, 0.999_985);
         let w = TWO_PI * (f / fs);
+        self.base_w = w;
+        self.pole_r = r;
         self.c = r * libm::cosf(w);
         self.s = r * libm::sinf(w);
         self.b0 = gain;
+    }
+
+    #[inline]
+    fn set_pitch_ratio(&mut self, ratio: f32) {
+        if self.pole_r <= 0.0 || self.base_w <= 0.0 {
+            return;
+        }
+        let w = (self.base_w * ratio).clamp(1e-4, core::f32::consts::PI * 0.92);
+        self.c = self.pole_r * libm::cosf(w);
+        self.s = self.pole_r * libm::sinf(w);
     }
 
     /// 同音高连续滚奏重击：保留现有相位与动量并施加鼓槌轻阻尼，彻底消除硬归零咔哒声。
@@ -349,6 +367,7 @@ struct PianoUnisonSlot {
     lp: [f32; 3],
     disp: [Allpass1; 3],
     delays: [f32; 3],
+    pitch_ratio: f32,
     loop_gain: f32,
     lp_alpha: f32,
     hammer_phase: f32,
@@ -373,6 +392,7 @@ impl PianoUnisonSlot {
                 Allpass1::new(0.18),
             ],
             delays: [180.0; 3],
+            pitch_ratio: 1.0,
             loop_gain: 0.996,
             lp_alpha: 0.14,
             hammer_phase: 1.0,
@@ -504,7 +524,7 @@ impl PianoUnisonSlot {
 
         let mut s_sum = 0.0_f32;
         for k in 0..3 {
-            let raw = self.lines[k].read_cubic(self.delays[k]);
+            let raw = self.lines[k].read_cubic(self.delays[k] / self.pitch_ratio);
             self.lp[k] += self.lp_alpha * (raw - self.lp[k]);
             let disp_out = self.disp[k].tick(self.lp[k]);
             let fb = disp_out * self.loop_gain * damp_gain;
@@ -538,6 +558,19 @@ pub struct CoupledConcertGrandEngine {
 }
 
 impl CoupledConcertGrandEngine {
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            s.pitch_ratio = r;
+        }
+    }
+
     /// 构造音乐会大钢琴耦合物理引擎。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);
@@ -701,6 +734,7 @@ struct NylonStringSlot {
     v_lp: f32,
     h_lp: f32,
     delay: f32,
+    pitch_ratio: f32,
     loop_gain_v: f32,
     loop_gain_h: f32,
     lp_alpha: f32,
@@ -716,6 +750,7 @@ impl NylonStringSlot {
             v_lp: 0.0,
             h_lp: 0.0,
             delay: 200.0,
+            pitch_ratio: 1.0,
             loop_gain_v: 0.994,
             loop_gain_h: 0.996,
             lp_alpha: 0.17,
@@ -781,8 +816,9 @@ impl NylonStringSlot {
         if !self.active {
             return 0.0;
         }
-        let rv = self.v_line.read_cubic(self.delay);
-        let rh = self.h_line.read_cubic(self.delay * 1.000_35);
+        let d_eff = self.delay / self.pitch_ratio;
+        let rv = self.v_line.read_cubic(d_eff);
+        let rh = self.h_line.read_cubic(d_eff * 1.000_35);
         self.v_lp += self.lp_alpha * (rv - self.v_lp);
         self.h_lp += (self.lp_alpha * 0.72) * (rh - self.h_lp);
         // 垂直与水平偏振通过琴码弱耦合，形成古典吉他两段式包络（先明后暖）
@@ -809,6 +845,19 @@ pub struct CoupledNylonGuitarEngine {
 }
 
 impl CoupledNylonGuitarEngine {
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            s.pitch_ratio = r;
+        }
+    }
+
     /// 构造耦合物理建模引擎实例。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);
@@ -1076,6 +1125,22 @@ pub struct CoupledRosewoodMarimbaEngine {
 }
 
 impl CoupledRosewoodMarimbaEngine {
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            for m in &mut s.modes {
+                m.set_pitch_ratio(r);
+            }
+            s.tube.set_pitch_ratio(r);
+        }
+    }
+
     /// 构造耦合物理建模引擎实例。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);
@@ -1330,6 +1395,23 @@ pub struct CoupledRhodesTineEngine {
 }
 
 impl CoupledRhodesTineEngine {
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            s.tonebar.set_pitch_ratio(r);
+            s.tine_bell1.set_pitch_ratio(r);
+            s.tine_bell2.set_pitch_ratio(r);
+            s.harm2.set_pitch_ratio(r);
+            s.harm3.set_pitch_ratio(r);
+        }
+    }
+
     /// 构造耦合物理建模引擎实例。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);
@@ -1432,6 +1514,7 @@ pub struct CoupledChamberCelloEngine {
     silk_lp_l: f32,
     silk_lp_r: f32,
     cur_f0_hz: f32,
+    pitch_ratio: f32,
     cur_bow_vel: f32,
     cur_bow_force: f32,
     cur_vib_depth_semi: f32,
@@ -1474,6 +1557,7 @@ impl CoupledChamberCelloEngine {
             silk_lp_l: 0.0,
             silk_lp_r: 0.0,
             cur_f0_hz: 130.81,
+            pitch_ratio: 1.0,
             cur_bow_vel: 0.0,
             cur_bow_force: 0.0,
             cur_vib_depth_semi: 0.20,
@@ -1533,10 +1617,31 @@ impl CoupledChamberCelloEngine {
         }
         self.cur_f0_hz = next_f0;
         self.core.set_bow_state(
-            self.cur_f0_hz,
+            (self.cur_f0_hz * self.pitch_ratio).clamp(62.0, 880.0),
             self.cur_bow_vel,
             self.cur_bow_force,
             glide_s,
+            self.cur_vib_depth_semi,
+        );
+    }
+
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        if (r - self.pitch_ratio).abs() < 1e-5 {
+            return;
+        }
+        self.pitch_ratio = r;
+        self.core.set_bow_state(
+            (self.cur_f0_hz * self.pitch_ratio).clamp(62.0, 880.0),
+            self.cur_bow_vel,
+            self.cur_bow_force,
+            0.008,
             self.cur_vib_depth_semi,
         );
     }
@@ -1737,6 +1842,21 @@ pub struct CoupledBronzeBellEngine {
 }
 
 impl CoupledBronzeBellEngine {
+    /// 实时/离线连续弯音倍率（零堆分配）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            for m in &mut s.modes {
+                m.set_pitch_ratio(r);
+            }
+        }
+    }
+
     /// 构造耦合物理建模引擎实例。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);
@@ -2005,6 +2125,22 @@ pub struct CoupledConcertTimpaniEngine {
 }
 
 impl CoupledConcertTimpaniEngine {
+    /// 实时/离线连续弯音倍率（零堆分配，支持交响定音鼓踏板滑音）。
+    #[inline]
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        let r = if ratio.is_finite() {
+            ratio.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        for s in &mut self.slots {
+            for m in &mut s.modes {
+                m.set_pitch_ratio(r);
+            }
+            s.kettle.set_pitch_ratio(r);
+        }
+    }
+
     /// 构造耦合物理建模引擎实例。
     pub fn new(sample_rate: f32) -> Self {
         let fs = sample_rate.max(8_000.0);

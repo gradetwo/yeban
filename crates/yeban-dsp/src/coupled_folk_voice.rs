@@ -833,6 +833,7 @@ pub struct CoupledFolkVoice {
     sustain_pedal: bool,
     legato_pedal: bool,
     last_cc20_zone: u8,
+    pitch_bend_cents: f32,
 
     // 弹拨音色明亮度一阶滤波状态（由 CC74 驱动）
     tone_lp_l: f32,
@@ -928,6 +929,7 @@ impl CoupledFolkVoice {
             sustain_pedal: false,
             legato_pedal: false,
             last_cc20_zone: 0,
+            pitch_bend_cents: 0.0,
             tone_lp_l: 0.0,
             tone_lp_r: 0.0,
             pluck_release_gain: 1.0,
@@ -945,6 +947,7 @@ impl CoupledFolkVoice {
         self.sustain_held_off = false;
         self.slide_active = false;
         self.tap_active = false;
+        self.pitch_bend_cents = 0.0;
         self.turn_active = false;
         self.breath_env = 0.0;
         self.note_age_s = 0.0;
@@ -1119,81 +1122,15 @@ impl CoupledFolkVoice {
                             self.set_grace_slide(-2.0, 92.0);
                         }
                         2 => {
-                            match self.instrument {
-                                Some(
-                                    CoupledFolkInstrument::Dizi
-                                    | CoupledFolkInstrument::Dongxiao
-                                    | CoupledFolkInstrument::Xun
-                                    | CoupledFolkInstrument::Suona
-                                    | CoupledFolkInstrument::TangHengdi
-                                    | CoupledFolkInstrument::TangBili
-                                    | CoupledFolkInstrument::TangQiangdi
-                                    | CoupledFolkInstrument::MiaoDatongxiao
-                                    | CoupledFolkInstrument::Hulusi
-                                    | CoupledFolkInstrument::Bawu
-                                    | CoupledFolkInstrument::Lusheng
-                                    | CoupledFolkInstrument::TangSheng
-                                    | CoupledFolkInstrument::TangPaixiao
-                                    | CoupledFolkInstrument::TangDongxiao
-                                    | CoupledFolkInstrument::TangBei,
-                                ) => {
-                                    self.art_mode_flutter = true;
-                                }
-                                Some(
-                                    CoupledFolkInstrument::Pipa
-                                    | CoupledFolkInstrument::Sanxian
-                                    | CoupledFolkInstrument::TangQuxiangPipa
-                                    | CoupledFolkInstrument::TangWuxianPipa
-                                    | CoupledFolkInstrument::TangPaiban
-                                    | CoupledFolkInstrument::TangGeban
-                                    | CoupledFolkInstrument::Zhongruan
-                                    | CoupledFolkInstrument::TangRuanxian
-                                    | CoupledFolkInstrument::TangZheng
-                                    | CoupledFolkInstrument::TangFangxiang
-                                    | CoupledFolkInstrument::TangTongbo
-                                    | CoupledFolkInstrument::Bianqing
-                                    | CoupledFolkInstrument::TangJiegu
-                                    | CoupledFolkInstrument::TangMaoyuangu
-                                    | CoupledFolkInstrument::TangDutangu
-                                    | CoupledFolkInstrument::TangDalagu
-                                    | CoupledFolkInstrument::TangJilougu
-                                    | CoupledFolkInstrument::Erhu
-                                    | CoupledFolkInstrument::MorinKhuur,
-                                ) => {
-                                    self.art_mode_lunzhi = true;
-                                    self.lunzhi_timer_s = 0.0;
-                                    if self.active {
-                                        let hit_vel = (self.vel_norm
-                                            * self.expr_target
-                                            * self.breath_cc_target)
-                                            .clamp(0.15, 1.25);
-                                        match &mut self.engine {
-                                            CoupledEngineSlot::TangPaiban(eng) => {
-                                                eng.strike_accent(hit_vel, true);
-                                            }
-                                            CoupledEngineSlot::TangGeban(eng) => {
-                                                eng.strike_double(hit_vel);
-                                            }
-                                            _ => {}
-                                        }
-                                    }
-                                }
-                                Some(
-                                    CoupledFolkInstrument::Guqin
-                                    | CoupledFolkInstrument::Guzheng
-                                    | CoupledFolkInstrument::TangSe
-                                    | CoupledFolkInstrument::TangKonghou
-                                    | CoupledFolkInstrument::Bianzhong,
-                                ) => {
-                                    self.art_mode_harmonic = true;
-                                }
-                                _ => {}
+                            if let Some(inst) = self.instrument {
+                                self.apply_cc20_zone2_for(inst);
                             }
                             self.trigger_finger_tap(2.0, 46.0);
                         }
                         _ => {
                             self.art_mode_flutter = false;
                             self.art_mode_lunzhi = false;
+                            self.art_mode_harmonic = false;
                             self.trigger_tail_turn(-1.6, 200.0);
                         }
                     }
@@ -1219,6 +1156,113 @@ impl CoupledFolkVoice {
             }
             _ => {}
         }
+    }
+
+    /// 穷举应用 CC20 Zone 2（64..=95）乐器专属技法：兼顾首音前已预置 CC20 的离线/实时场景。
+    fn apply_cc20_zone2_for(&mut self, inst: CoupledFolkInstrument) {
+        self.art_mode_flutter = false;
+        self.art_mode_lunzhi = false;
+        self.art_mode_harmonic = false;
+        match inst {
+            CoupledFolkInstrument::Dizi
+            | CoupledFolkInstrument::Dongxiao
+            | CoupledFolkInstrument::Xun
+            | CoupledFolkInstrument::Suona
+            | CoupledFolkInstrument::TangHengdi
+            | CoupledFolkInstrument::TangBili
+            | CoupledFolkInstrument::TangQiangdi
+            | CoupledFolkInstrument::MiaoDatongxiao
+            | CoupledFolkInstrument::Hulusi
+            | CoupledFolkInstrument::Bawu
+            | CoupledFolkInstrument::Lusheng
+            | CoupledFolkInstrument::TangSheng
+            | CoupledFolkInstrument::TangPaixiao
+            | CoupledFolkInstrument::TangDongxiao
+            | CoupledFolkInstrument::TangBei => {
+                self.art_mode_flutter = true;
+            }
+            CoupledFolkInstrument::Pipa
+            | CoupledFolkInstrument::Sanxian
+            | CoupledFolkInstrument::TangQuxiangPipa
+            | CoupledFolkInstrument::TangWuxianPipa
+            | CoupledFolkInstrument::TangPaiban
+            | CoupledFolkInstrument::TangGeban
+            | CoupledFolkInstrument::Zhongruan
+            | CoupledFolkInstrument::TangRuanxian
+            | CoupledFolkInstrument::TangZheng
+            | CoupledFolkInstrument::TangFangxiang
+            | CoupledFolkInstrument::TangTongbo
+            | CoupledFolkInstrument::Bianqing
+            | CoupledFolkInstrument::TangJiegu
+            | CoupledFolkInstrument::TangMaoyuangu
+            | CoupledFolkInstrument::TangDutangu
+            | CoupledFolkInstrument::TangDalagu
+            | CoupledFolkInstrument::TangJilougu
+            | CoupledFolkInstrument::Erhu
+            | CoupledFolkInstrument::MorinKhuur => {
+                self.art_mode_lunzhi = true;
+                self.lunzhi_timer_s = 0.0;
+                if self.active {
+                    let hit_vel = (self.vel_norm * self.expr_target * self.breath_cc_target)
+                        .clamp(0.15, 1.25);
+                    match &mut self.engine {
+                        CoupledEngineSlot::TangPaiban(eng) => {
+                            eng.strike_accent(hit_vel, true);
+                        }
+                        CoupledEngineSlot::TangGeban(eng) => {
+                            eng.strike_double(hit_vel);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            CoupledFolkInstrument::Guqin
+            | CoupledFolkInstrument::Guzheng
+            | CoupledFolkInstrument::TangSe
+            | CoupledFolkInstrument::TangKonghou
+            | CoupledFolkInstrument::Bianzhong => {
+                self.art_mode_harmonic = true;
+            }
+        }
+    }
+
+    /// 同步当前弯音倍率到弹拨弦波导引擎（零堆分配）。
+    #[inline]
+    fn sync_plucked_pitch_ratio(&mut self) {
+        let ratio = if self.pitch_bend_cents.abs() < 1e-4 {
+            1.0
+        } else {
+            libm::powf(2.0, self.pitch_bend_cents / 1200.0)
+        };
+        match &mut self.engine {
+            CoupledEngineSlot::Guqin(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::Pipa(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangWuxianPipa(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangQuxiangPipa(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::Sanxian(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::Guzheng(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangSe(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangKonghou(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::Zhongruan(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangZheng(e) => e.set_pitch_ratio(ratio),
+            CoupledEngineSlot::TangRuanxian(e) => e.set_pitch_ratio(ratio),
+            _ => {}
+        }
+    }
+
+    /// 设置实时/离线连续弯音偏移（单位：音分 `±4800`，零堆分配）。
+    #[inline]
+    pub fn set_pitch_bend_cents(&mut self, cents: f32) {
+        let next = if cents.is_finite() {
+            cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+        if (next - self.pitch_bend_cents).abs() < 1e-4 {
+            return;
+        }
+        self.pitch_bend_cents = next;
+        self.sync_plucked_pitch_ratio();
     }
 
     /// 确定性人性化双极微扰动，返回 `[-1.0, 1.0]`（独立借用 `rng` 以兼容 `match &mut self.engine`）。
@@ -1257,6 +1301,7 @@ impl CoupledFolkVoice {
         vib_delay_ms: f32,
     ) {
         let sr = sample_rate.max(8_000.0);
+        let inst_changed = self.instrument != Some(inst);
         let need_rebuild = self.engine.kind() != Some(inst) || libm::fabsf(self.sr - sr) > 1.0;
         self.sr = sr;
         self.instrument = Some(inst);
@@ -1264,6 +1309,10 @@ impl CoupledFolkVoice {
             self.engine = build_engine(inst, sr);
             self.active = false;
             self.breath_env = 0.0;
+            self.sync_plucked_pitch_ratio();
+        }
+        if inst_changed && self.last_cc20_zone == 2 {
+            self.apply_cc20_zone2_for(inst);
         }
 
         let was_active = self.active && !need_rebuild;
@@ -1600,7 +1649,7 @@ impl CoupledFolkVoice {
             self.cur_f0 = self.target_f0;
         }
 
-        let mut pitch_semis = 0.0_f32;
+        let mut pitch_semis = self.pitch_bend_cents * 0.01;
         if self.tap_active {
             self.tap_elapsed_s += inv_sr;
             let u = (self.tap_elapsed_s / self.tap_dur_s.max(0.01)).clamp(0.0, 1.0);
@@ -1844,7 +1893,7 @@ impl CoupledFolkVoice {
                     * force_track
                     * (0.74 + 0.56 * self.brightness_smooth)
                     * lift_force_env;
-                if self.tap_active || self.turn_active {
+                if self.tap_active || self.turn_active || self.pitch_bend_cents.abs() > 0.05 {
                     let mod_f0 = clamp_instrument_f0(
                         CoupledFolkInstrument::Erhu,
                         self.cur_f0 * libm::powf(2.0, pitch_semis / 12.0),
@@ -2130,7 +2179,7 @@ impl CoupledFolkVoice {
                     * force_track
                     * (0.76 + 0.48 * self.brightness_smooth)
                     * lift_force_env;
-                if self.tap_active || self.turn_active {
+                if self.tap_active || self.turn_active || self.pitch_bend_cents.abs() > 0.05 {
                     let mod_f0 = clamp_instrument_f0(
                         CoupledFolkInstrument::MorinKhuur,
                         self.cur_f0 * libm::powf(2.0, pitch_semis / 12.0),
