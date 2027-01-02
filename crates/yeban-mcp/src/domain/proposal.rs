@@ -203,17 +203,16 @@ impl Proposal {
                 .map_or(Value::Null, |text| Value::from(text.clone())),
         );
         map.insert("opCount".to_owned(), Value::from(self.ops.len()));
-        // Deduplicate opKinds (unique kinds in first-seen order) to avoid inflating large note batches.
-        let mut unique_kinds: Vec<&'static str> = Vec::new();
-        for stamped in &self.ops {
-            let name = stamped.op.name();
-            if !unique_kinds.contains(&name) {
-                unique_kinds.push(name);
-            }
-        }
+        // One entry per actual op so `opKinds.len() == opCount` and the
+        // expanded operation makeup is unambiguous (T-FIX-2021049).
         map.insert(
             "opKinds".to_owned(),
-            Value::Array(unique_kinds.into_iter().map(Value::from).collect()),
+            Value::Array(
+                self.ops
+                    .iter()
+                    .map(|stamped| Value::from(stamped.op.name()))
+                    .collect(),
+            ),
         );
         const MAX_OP_SUMMARY: usize = 16;
         if self.ops.len() > MAX_OP_SUMMARY {
@@ -706,8 +705,7 @@ impl Proposal {
             } => {
                 insert_id(&mut map, "track_id", track_id);
                 insert_id(&mut map, "placement_id", placement_id);
-                insert_value(&mut map, "oldStartTick", *old_start_tick);
-                insert_value(&mut map, "newStartTick", *new_start_tick);
+                insert_tick_move_summary(&mut map, *old_start_tick, *new_start_tick);
             }
             Op::MoveClipPlacementToTrack {
                 from_track,
@@ -719,8 +717,7 @@ impl Proposal {
                 insert_id(&mut map, "from_track_id", from_track);
                 insert_id(&mut map, "track_id", to_track);
                 insert_id(&mut map, "placement_id", placement_id);
-                insert_value(&mut map, "oldStartTick", *old_start_tick);
-                insert_value(&mut map, "newStartTick", *new_start_tick);
+                insert_tick_move_summary(&mut map, *old_start_tick, *new_start_tick);
             }
             Op::AddTrack { track, index } => {
                 insert_id(&mut map, "track_id", &track.id);
@@ -1515,6 +1512,21 @@ fn insert_opt_id(map: &mut Map<String, Value>, key: &str, id: Option<&EntityId>)
 
 fn insert_value(map: &mut Map<String, Value>, key: &str, value: impl Into<Value>) {
     map.insert(key.to_owned(), value.into());
+}
+
+/// Placement move summary fields shared by same-track and cross-track moves:
+/// old/new start ticks plus the signed delta (saturating only if a future
+/// timeline bound ever exceeds i64, which current validation forbids).
+fn insert_tick_move_summary(
+    map: &mut Map<String, Value>,
+    old_start_tick: u64,
+    new_start_tick: u64,
+) {
+    let delta = i128::from(new_start_tick) - i128::from(old_start_tick);
+    let delta = i64::try_from(delta).unwrap_or(if delta < 0 { i64::MIN } else { i64::MAX });
+    insert_value(map, "oldStartTick", old_start_tick);
+    insert_value(map, "newStartTick", new_start_tick);
+    insert_value(map, "deltaTick", delta);
 }
 
 fn insert_opt_value<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {

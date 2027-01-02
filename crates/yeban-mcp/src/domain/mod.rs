@@ -5782,6 +5782,16 @@ fn no_op_warning(count: usize, dropped_op_indices: &[usize], message: String) ->
     warning
 }
 
+/// 批量摆放移动的完整 placementId 清单（提案标题与描述共用，避免只
+/// 披露第一条而让审核者无法判断整批影响对象；T-FIX-2021049）。
+fn placement_move_id_list(moves: &[notes::PlacementMove]) -> String {
+    moves
+        .iter()
+        .map(|item| item.placement_id.to_canonical_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let actual_revision = domain.state_revision();
@@ -6382,7 +6392,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             for item in moves {
                 compiled.push(item.op());
             }
-            format!("批量平移摆放: {} 条 → Δtick {delta_tick}", moves.len())
+            format!(
+                "批量平移摆放: {} 条 [{}] → Δtick {delta_tick}",
+                moves.len(),
+                placement_move_id_list(moves)
+            )
         }
         Some(notes::PlacementEdit::Swap {
             placement_id,
@@ -6623,14 +6637,18 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // placeholder; name the first op target instead so the pending
     // proposal description never carries the all-zero id
     // (ISS-MYBU9JCL-FB826E).
-    let title_target = if envelope_target == EntityId::default() {
-        proposal::first_op_target_id(compiled.iter()).unwrap_or_else(|| {
-            compiled
-                .first()
-                .map_or_else(|| "ops".to_owned(), |op| op.name().to_owned())
-        })
-    } else {
-        envelope_target.to_canonical_string()
+    let title_target = match &placement {
+        Some(notes::PlacementEdit::MoveBatch { moves, .. }) if !moves.is_empty() => {
+            placement_move_id_list(moves)
+        }
+        _ if envelope_target == EntityId::default() => {
+            proposal::first_op_target_id(compiled.iter()).unwrap_or_else(|| {
+                compiled
+                    .first()
+                    .map_or_else(|| "ops".to_owned(), |op| op.name().to_owned())
+            })
+        }
+        _ => envelope_target.to_canonical_string(),
     };
     let pre_auto_len = compiled.len();
     let auto_loaded =
