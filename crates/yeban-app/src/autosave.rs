@@ -246,6 +246,7 @@ pub(crate) fn save_draft_parts_unless_recovery_pending<B: crate::save::AssetByte
     project: &yeban_model::YebanProjectV1,
     history_dag: &[u8],
     assets: &[(yeban_model::ids::AssetHash, B)],
+    proposals: Option<&[u8]>,
     draft_path: &Path,
     pending_recovery: &[PathBuf],
 ) -> Result<DraftSaveOutcome, crate::save::SaveError> {
@@ -255,8 +256,16 @@ pub(crate) fn save_draft_parts_unless_recovery_pending<B: crate::save::AssetByte
     {
         return Ok(DraftSaveOutcome::Deferred);
     }
-    crate::save::save_archive_parts_file(project, history_dag, assets, None, &[], draft_path, None)
-        .map(DraftSaveOutcome::Written)
+    crate::save::save_archive_parts_file(
+        project,
+        history_dag,
+        assets,
+        proposals,
+        &[],
+        draft_path,
+        None,
+    )
+    .map(DraftSaveOutcome::Written)
 }
 
 /// 是否是自动保存草稿文件。

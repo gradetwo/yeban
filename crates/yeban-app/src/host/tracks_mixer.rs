@@ -3661,6 +3661,7 @@ pub fn autosave_draft_tick(
     };
     let (display, graph) = port.display_and_graph();
     let assets = port.assets_for_save_shared();
+    let proposals = port.proposals();
     let job = crate::autosave_worker::DraftJob {
         path: draft_path.clone(),
         revision: revision.clone(),
@@ -3669,6 +3670,7 @@ pub fn autosave_draft_tick(
             graph,
             undone: Some(display.undone),
             assets,
+            proposals,
         },
         pending_recovery,
         generation: crate::autosave::save_generation(),
@@ -3681,6 +3683,51 @@ pub fn autosave_draft_tick(
         crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
         _ => DraftTick::Queued,
     }
+}
+
+/// T-FIX-2021002 / ISS-MYBNU0TU-5CB0B2：旧格式草稿缺少 `proposals.json` 成员
+/// 而它恢复后要覆盖的原工程仍有 open 提案时，拒绝恢复并响亮披露。草稿与
+/// 原工程都保持原样，恢复候选留在清单里等用户显式放弃或先备份原工程。
+fn refuse_recovery_draft_missing_proposals(
+    ui: &MainWindow,
+    path: &std::path::Path,
+    count: Option<usize>,
+    check_error: Option<&str>,
+) {
+    let label = path.display().to_string();
+    let message = match (count, check_error) {
+        (Some(count), _) => {
+            crate::open::draft_missing_proposals_conflict_message(count, current_language())
+        }
+        (None, Some(error)) => format!(
+            "已拒绝恢复：无法检查旧草稿 {label} 将来要覆盖的原工程是否仍有未合并提案（{error}）；为防静默删除 proposals.json，原工程与草稿都保持原样，未写入任何内容。"
+        ),
+        (None, None) => "已拒绝恢复：旧草稿缺少 proposals.json，且无法确认原工程是否仍有未合并提案；原工程与草稿都保持原样。".to_owned(),
+    };
+    eprintln!(
+        "[yeban-app] autosave-recovery refused path={label} reason=draft-missing-proposals openProposals={} detail={}",
+        count.map_or_else(|| "unknown".to_owned(), |value| value.to_string()),
+        check_error.unwrap_or("none")
+    );
+    let remaining = recovery_paths_snapshot();
+    publish_recovery_paths(ui, &remaining);
+    ui.set_recovery_prompt_open(!remaining.is_empty());
+    emit_module_receipt(
+        ui,
+        "autosave-recovery",
+        &[
+            "outcome=error".to_owned(),
+            format!("path={label}"),
+            "reason=draft-missing-proposals".to_owned(),
+            format!(
+                "openProposals={}",
+                count.map_or_else(|| "unknown".to_owned(), |value| value.to_string())
+            ),
+            format!("message={message}"),
+        ],
+        false,
+    );
+    report_notice(ui, &message, true);
 }
 
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
@@ -3804,6 +3851,22 @@ pub fn wire_autosave_and_recovery_with_runtime(
                         return;
                     }
                 };
+                // T-FIX-2021002：缺 proposals.json 的旧格式草稿若将覆盖仍有
+                // open 提案的原工程，恢复前在后台核对并拒绝（不进入会话、不写盘）。
+                match crate::open::recovery_draft_proposal_conflict(
+                    &path,
+                    document.archive.proposals.as_deref(),
+                ) {
+                    Ok(Some((_original, count))) => {
+                        refuse_recovery_draft_missing_proposals(&ui, &path, Some(count), None);
+                        return;
+                    }
+                    Err(error) => {
+                        refuse_recovery_draft_missing_proposals(&ui, &path, None, Some(&error));
+                        return;
+                    }
+                    Ok(None) => {}
+                }
                 let runtime = PortOpenProject {
                     port: Rc::clone(&port),
                     production: None,

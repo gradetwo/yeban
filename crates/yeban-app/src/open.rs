@@ -1031,6 +1031,61 @@ pub fn pending_proposals_notice(proposals: Option<&[u8]>, lang: Language) -> Opt
     ))
 }
 
+/// 旧格式草稿缺 `proposals.json` 而原工程仍有 open 提案时的覆盖拒绝文案
+/// （T-FIX-2021002 / ISS-MYBNU0TU-5CB0B2）：`{1}` = 原工程未合并提案个数。
+/// 九语与 [`Language::ALL`] 同序。无论是恢复前拒绝打开，还是保存前拒绝覆盖，
+/// 都复用同一句话，明确点名缺失成员与未改动的原工程。
+const DRAFT_MISSING_PROPOSALS_REFUSAL_IN: [&str; 9] = [
+    "已拒绝：这份旧草稿缺少 proposals.json 提案成员，而原工程还有 {1} 条未合并（open）提案；用草稿恢复并保存会永久删除这些提案。原工程与草稿都保持原样，未写入任何内容。",
+    "Refused: this legacy draft has no proposals.json member, while the original project still has {1} unmerged open proposal(s); restoring from the draft and saving would permanently delete them. Both the original project and the draft are left unchanged; nothing was written.",
+    "Refusé : ce brouillon hérité ne contient pas de membre proposals.json, alors que le projet d'origine a encore {1} proposition(s) non fusionnée(s) ouverte(s) ; restaurer depuis ce brouillon puis enregistrer les supprimerait définitivement. Le projet d'origine et le brouillon restent inchangés ; rien n'a été écrit.",
+    "Rechazado: este borrador antiguo no tiene el miembro proposals.json, mientras que el proyecto original aún tiene {1} propuesta(s) abierta(s) sin fusionar; restaurar desde el borrador y guardar las eliminaría permanentemente. El proyecto original y el borrador quedan intactos; no se escribió nada.",
+    "Recusado: este rascunho antigo não tem o membro proposals.json, enquanto o projeto original ainda tem {1} proposta(s) aberta(s) não mesclada(s); restaurar a partir do rascunho e salvar as excluiria permanentemente. O projeto original e o rascunho permanecem intactos; nada foi escrito.",
+    "拒否しました：この旧形式の下書きには proposals.json メンバーがありませんが、元のプロジェクトには未マージのオープン提案が {1} 件残っています。下書きから復元して保存すると、それらの提案は永久に削除されます。元のプロジェクトと下書きはどちらも変更されず、何も書き込まれていません。",
+    "거부했습니다: 이 이전 형식 초안에는 proposals.json 멤버가 없지만 원래 프로젝트에는 아직 병합되지 않은 열린 제안이 {1}개 있습니다. 초안에서 복구한 뒤 저장하면 해당 제안이 영구 삭제됩니다. 원래 프로젝트와 초안은 모두 그대로 유지되었으며 아무것도 기록되지 않았습니다.",
+    "Отклонено: в этом устаревшем черновике отсутствует элемент proposals.json, а в исходном проекте всё ещё есть {1} неслитое(-ых) открытое(-ых) предложение(-й); восстановление из черновика и сохранение навсегда удалят их. Исходный проект и черновик не изменены; ничего не записано.",
+    "Abgelehnt: Dieser Altentwurf enthält keinen proposals.json-Eintrag, während das Originalprojekt noch {1} nicht zusammengeführte offene Vorschläge hat; Wiederherstellen aus dem Entwurf und Speichern würde sie dauerhaft löschen. Originalprojekt und Entwurf bleiben unverändert; es wurde nichts geschrieben.",
+];
+
+/// 旧草稿覆盖含提案原工程的风险拒绝文案（九语，`{1}` = 原工程 open 提案数）。
+#[must_use]
+pub fn draft_missing_proposals_conflict_message(count: usize, lang: Language) -> String {
+    fill(
+        DRAFT_MISSING_PROPOSALS_REFUSAL_IN[language_index(lang)],
+        &[&count.to_string()],
+    )
+}
+
+/// 读取一个工程文件里 `proposals.json` 的 open 提案数（保存守卫 / 恢复冲突检测用）。
+/// 只在罕见风险路径调用；不属于 UI 热路径，调用方必须在后台线程执行。
+pub fn project_file_pending_proposal_count(path: &Path) -> Result<usize, String> {
+    let document = open_project_document_file(path, &gui_open_options())
+        .map_err(|error| open_failure_message_in(path, &error, crate::cli::Language::ZhCn))?;
+    Ok(pending_proposal_count(
+        document.archive.proposals.as_deref(),
+    ))
+}
+
+/// 旧格式草稿缺 `proposals.json` 成员、而它将来要覆盖的原工程仍有 open 提案：
+/// 返回冲突（原工程路径 + open 提案数）。原工程不存在视为无冲突（保存会新建）；
+/// 原工程存在但无法检查时响亮报错（由调用方拒绝恢复并披露），绝不静默放行。
+pub fn recovery_draft_proposal_conflict(
+    draft_path: &Path,
+    draft_proposals: Option<&[u8]>,
+) -> Result<Option<(PathBuf, usize)>, String> {
+    if draft_proposals.is_some() {
+        return Ok(None);
+    }
+    let Some(original) = crate::autosave::recovery_original_project_path(draft_path) else {
+        return Ok(None);
+    };
+    if !original.is_file() {
+        return Ok(None);
+    }
+    let count = project_file_pending_proposal_count(&original)?;
+    Ok((count > 0).then_some((original, count)))
+}
+
 /// 未保存确认对话框里的 pending 披露（T-FIX-2020616）：`{1}` = 未合并提案
 /// 个数，`{2}` = 提案 ID 清单（至多 8 个，超出以 `…` 收尾）。九语同序。
 const PENDING_PROPOSALS_GUARD_DETAIL_IN: [&str; 9] = [

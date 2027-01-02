@@ -198,6 +198,9 @@ pub fn wire_save_with_engine(
             .as_ref()
             .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
+        let recovery_missing_proposals_guard_flag = live_port
+            .as_ref()
+            .map(|live| live.recovery_missing_proposals_guard_flag());
         let (head, saved_undone_for_worker, saved_effective) = match live_port.as_ref() {
             Some(live) => {
                 let (display, graph) = live.display_and_graph();
@@ -417,7 +420,10 @@ pub fn wire_save_with_engine(
                             worker_assets,
                         )
                     .with_proposals(proposals)
-                    .with_embedded_presets(embedded_presets);
+                    .with_embedded_presets(embedded_presets)
+                    .with_recovery_missing_proposals_guard_flag(
+                        recovery_missing_proposals_guard_flag,
+                    );
                     let outcome = crate::save_action::dispatch_save_cancellable(
                         &request,
                         worker_authority.as_ref(),
@@ -1891,6 +1897,7 @@ impl PortOpenProject {
         // 必须可见披露个数与处置入口，不再让 GUI 用户以为已全部生效。
         let pending_notice =
             crate::open::pending_proposals_notice(proposals.as_deref(), current_language());
+        let proposals_missing = proposals.is_none();
         self.port.replace_proposals(proposals);
         if let Some(notice) = pending_notice {
             eprintln!("[yeban-app] open-project pending-proposals {notice}");
@@ -1900,6 +1907,10 @@ impl PortOpenProject {
         let is_recovery = source_path
             .as_deref()
             .is_some_and(crate::autosave::is_recovery_session_path);
+        // T-FIX-2021002：从缺 proposals.json 的旧格式草稿打开的恢复会话，
+        // 保存入口必须在覆盖原工程前核对目标是否仍有 open 提案（后台线程做）。
+        self.port
+            .set_recovery_missing_proposals_guard(is_recovery && proposals_missing);
         if !is_recovery {
             let (opened_display, opened_graph) = self.port.display_and_graph();
             let opened_effective = crate::dirty_guard::effective_undo_position(

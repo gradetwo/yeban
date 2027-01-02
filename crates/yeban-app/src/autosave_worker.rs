@@ -20,6 +20,8 @@ pub enum DraftPayload {
         undone: Option<usize>,
         /// 过滤后的音频资产共享引用。
         assets: Vec<(yeban_model::AssetHash, Arc<Vec<u8>>)>,
+        /// 当前未合并提案段（`proposals.json` 原始字节；`None` = 本会话无 open 提案）。
+        proposals: Option<Vec<u8>>,
     },
 }
 
@@ -315,12 +317,14 @@ fn run_job(job: DraftJob) -> DraftEvent {
             graph,
             undone,
             assets,
+            proposals,
         } => {
             let history_dag = yeban_model::commit::encode_history_dag_with_undone(&graph, undone);
             crate::autosave::save_draft_parts_unless_recovery_pending(
                 &project,
                 &history_dag,
                 &assets,
+                proposals.as_deref(),
                 &job.path,
                 &job.pending_recovery,
             )
