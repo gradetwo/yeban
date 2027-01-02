@@ -2406,7 +2406,7 @@ impl CoupledMorinKhuurEngine {
         glide_time_s: f32,
         vib_depth_semi: f32,
     ) {
-        let clamped_f = freq_hz.clamp(78.0, 920.0);
+        let clamped_f = freq_hz.clamp(62.0, 920.0);
         let new_outer = clamped_f >= 172.0;
         if libm::fabsf(clamped_f - self.target_freq) > clamped_f * 0.022 {
             self.note_age_s = 0.0;

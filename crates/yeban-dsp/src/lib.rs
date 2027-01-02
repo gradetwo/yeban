@@ -23,6 +23,7 @@ pub mod coupled_presets;
 /// 基于零延迟双向声固耦合内核的古琴、二胡、琵琶、三弦、古筝实时物理建模引擎。
 pub mod coupled_strings;
 /// 基于三大统一无源物理内核的中国民乐管乐引擎（唢呐、陶埙、竹笛、洞箫）与 CMA-ES 预筛器。
+pub mod coupled_western;
 pub mod coupled_winds;
 pub mod deesser;
 pub mod delay;
