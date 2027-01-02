@@ -768,6 +768,12 @@ pub const VELOCITY_LANE_HEIGHT_PX: f32 = 44.0;
 /// `[UI-NOTE-003]` 满力度（127）时的力度柱高（`.slint` 的 `28px * velocity` 里的 28）。
 pub const VELOCITY_BAR_MAX_HEIGHT_PX: f32 = 28.0;
 
+/// `[UI-NOTE-003]` 力度柱的可见/可命中最小高度（`.slint` 的 `max(6px, …)`）。
+/// velocity=0（及极低力度）时柱体按此高度画成底沿标记并保留拖拽命中区，
+/// 否则柱高为 0、泳道空白且鼠标无法把力度从 0 拖回来（T-FIX-2021402）。
+/// 这只是显示与命中下限，不改变实际 velocity 值（无障碍读数仍为原值）。
+pub const VELOCITY_BAR_MIN_HEIGHT_PX: f32 = 6.0;
+
 /// `[UI-NOTE-003]` 力度车道底沿留白（`.slint` 的 `parent.height - 4px - …` 里的 4）。
 pub const VELOCITY_LANE_BOTTOM_MARGIN_PX: f32 = 4.0;
 
@@ -800,6 +806,14 @@ impl VelocityLaneGeometry {
             bar_width: VELOCITY_BAR_WIDTH_PX,
             bar_max_height: VELOCITY_BAR_MAX_HEIGHT_PX,
         }
+    }
+
+    /// `[UI-NOTE-003]` 某归一化力度下柱体的显示/命中高度：按比例高，
+    /// 但不低于 [`VELOCITY_BAR_MIN_HEIGHT_PX`]，使 0 力度仍有可见标记与
+    /// 可抓的拖拽区（与 `.slint` 及 dense 位图同一口径，T-FIX-2021402）。
+    #[must_use]
+    pub fn bar_height(self, velocity_normalized: f32) -> f32 {
+        (self.bar_max_height * velocity_normalized).max(VELOCITY_BAR_MIN_HEIGHT_PX)
     }
 
     /// `[UI-NOTE-003]` **车道内 y → 绝对力度**（`0..=127`）—— `.slint` 画柱的那个映射的反函数。
@@ -942,9 +956,8 @@ impl ViewState {
         for index in self.notes_visible_in(scroll_x, viewport_width) {
             let note = &self.notes[index];
             let left = geometry.offset_x + note.x - scroll_x.max(0.0);
-            let top =
-                geometry.lane_height - 4.0 - geometry.bar_max_height * note.velocity_normalized;
-            let height = geometry.bar_max_height * note.velocity_normalized;
+            let height = geometry.bar_height(note.velocity_normalized);
+            let top = geometry.lane_height - VELOCITY_LANE_BOTTOM_MARGIN_PX - height;
             if x >= left && x <= left + geometry.bar_width && y >= top && y <= top + height {
                 hit = Some(index);
             }

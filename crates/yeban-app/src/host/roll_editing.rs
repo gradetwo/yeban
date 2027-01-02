@@ -2989,14 +2989,15 @@ pub(super) fn velocity_bar_at(ui: &MainWindow, view: &ViewState, x: f32, y: f32)
     let scroll = ui.get_roll_scroll_x();
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let lane_y = velocity_lane_y(ui, y)?;
-    let index = view.velocity_bar_hit_test(
+    // velocity=0 的柱有最小高度标记与命中区（T-FIX-2021402），同样可抓：
+    // 不得再按 velocity>0 过滤，否则从 0 向上拖永远进不了拖拽。
+    view.velocity_bar_hit_test(
         scroll,
         width,
         x,
         lane_y,
         crate::bridge::VelocityLaneGeometry::roll_velocity_lane(),
-    )?;
-    (view.notes[index].velocity > 0).then_some(index)
+    )
 }
 
 /// Where a Velocity tool drag grabbed: inside the bottom velocity lane
@@ -13355,6 +13356,94 @@ mod wave_n_roll_tests {
         assert_eq!(velocity_from_lane_drag(110, 30.0, 30.0), 110);
         assert_eq!(velocity_from_lane_drag(110, 30.0, 29.9), 110);
         assert_eq!(velocity_from_lane_drag(40, 36.0, 36.1), 40);
+    }
+
+    #[test]
+    fn velocity_zero_bars_keep_hit_area_and_drag_back_up() {
+        // T-FIX-2021402: three notes dragged to velocity 0 must keep a
+        // non-empty bar hit area at the lane bottom (single and multi
+        // select), and dragging up from there must raise velocity again.
+        // Before the fix the bar height was 0 and the hit test (plus the
+        // velocity>0 gate in velocity_bar_at) made recovery impossible.
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut notes = std::collections::BTreeMap::new();
+        let mut ids = Vec::new();
+        for i in 0..3_u64 {
+            let mut note = MidiNote::new(EntityId::new(), i * 480, 60, 480);
+            note.velocity = 0;
+            ids.push(note.id);
+            notes.insert(note.id, note);
+        }
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Test".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Synth".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 1440,
+            ..ClipPlacement::default()
+        };
+        track.clips.insert(placement.id, placement);
+        project.tracks.insert(track_id, track);
+
+        let view = ViewState::from_project(&project).expect("project view");
+        assert_eq!(view.notes.len(), 3);
+        let geometry = crate::bridge::VelocityLaneGeometry::roll_velocity_lane();
+        // Minimum-height marker spans lane y 34..40; grab its middle.
+        assert_eq!(
+            geometry.bar_height(0.0),
+            crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX
+        );
+        let grab_y = geometry.lane_height
+            - crate::bridge::VELOCITY_LANE_BOTTOM_MARGIN_PX
+            - crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX / 2.0;
+        for (index, note) in view.notes.iter().enumerate() {
+            assert_eq!(note.velocity, 0);
+            let hit = view.velocity_bar_hit_test(
+                0.0,
+                2000.0,
+                geometry.offset_x + note.x + geometry.bar_width / 2.0,
+                grab_y,
+                geometry,
+            );
+            assert_eq!(
+                hit,
+                Some(index),
+                "zero-velocity bar {index} must be hittable"
+            );
+        }
+        // The marker alone does not change the value; dragging up does.
+        assert_eq!(velocity_from_lane_drag(0, grab_y, grab_y), 0);
+        assert_eq!(velocity_from_lane_drag(0, grab_y, grab_y - 10.0), 45);
+        let delta = velocity_lane_drag_delta(grab_y, grab_y - 10.0).expect("finite");
+        let selected: Vec<String> = ids.iter().map(EntityId::to_canonical_string).collect();
+        let delta = i16::try_from(delta).expect("drag delta fits i16");
+        let ops = velocity_drag_ops_for(&project, &selected[0], &selected, delta);
+        assert_eq!(ops.len(), 3, "multi-select drag from 0 raises every note");
+        assert!(ops.iter().all(|op| matches!(
+            op,
+            yeban_model::ops::Op::ModifyNoteVelocity {
+                old_vel: 0,
+                new_vel: 45,
+                ..
+            }
+        )));
+        let single = velocity_drag_ops_for(&project, &selected[0], &selected[..1], delta);
+        assert_eq!(single.len(), 1, "single-note drag from 0 raises that note");
     }
 
     #[test]
