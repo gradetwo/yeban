@@ -310,44 +310,44 @@ impl CoupledFolkInstrument {
     const fn output_gain(self) -> f32 {
         match self {
             Self::Suona => 0.72,
-            Self::Xun => 0.92,
+            Self::Xun => 0.64,
             Self::Dizi => 2.35,
-            Self::Dongxiao => 0.90,
+            Self::Dongxiao => 0.80,
             Self::TangHengdi => 0.86,
-            Self::Erhu => 0.88,
+            Self::Erhu => 1.06,
             Self::Guqin => 0.90,
-            Self::Pipa => 0.95,
-            Self::Sanxian => 0.95,
+            Self::Pipa => 1.18,
+            Self::Sanxian => 1.22,
             Self::Guzheng => 0.84,
             Self::TangQuxiangPipa => 1.00,
-            Self::TangWuxianPipa => 1.04,
+            Self::TangWuxianPipa => 1.56,
             Self::TangPaiban => 1.05,
             Self::TangGeban => 1.05,
-            Self::TangSe => 0.82,
+            Self::TangSe => 0.94,
             Self::TangKonghou => 0.82,
             Self::TangBili => 0.56,
-            Self::TangQiangdi => 0.94,
-            Self::MorinKhuur => 0.94,
+            Self::TangQiangdi => 1.32,
+            Self::MorinKhuur => 0.80,
             Self::Zhongruan => 1.08,
             Self::MiaoDatongxiao => 0.74,
             Self::Hulusi => 0.76,
             Self::Bawu => 0.95,
             Self::Lusheng => 0.90,
-            Self::Bianzhong => 1.12,
+            Self::Bianzhong => 1.48,
             Self::Bianqing => 1.14,
             Self::TangSheng => 0.78,
             Self::TangFangxiang => 1.06,
-            Self::TangJiegu => 1.00,
+            Self::TangJiegu => 0.86,
             Self::TangZheng => 0.84,
-            Self::TangRuanxian => 1.06,
+            Self::TangRuanxian => 1.22,
             Self::TangPaixiao => 0.72,
             Self::TangDongxiao => 0.66,
-            Self::TangTongbo => 1.02,
-            Self::TangMaoyuangu => 0.98,
+            Self::TangTongbo => 1.48,
+            Self::TangMaoyuangu => 0.84,
             Self::TangDutangu => 1.00,
             Self::TangDalagu => 1.00,
             Self::TangJilougu => 1.00,
-            Self::TangBei => 0.92,
+            Self::TangBei => 0.78,
         }
     }
 }
@@ -688,7 +688,12 @@ pub struct CoupledFolkVoice {
     art_mode_lunzhi: bool,
     art_mode_harmonic: bool,
     lunzhi_timer_s: f32,
+    lunzhi_next_step_s: f32,
     lunzhi_finger: usize,
+    // 有机人性化微抖动（确定性 PRNG，零堆分配）
+    human_rng: u32,
+    note_vib_rate_scale: f32,
+    note_atk_scale: f32,
 
     // 实时 MIDI CC 平滑状态
     vib_scale_target: f32,
@@ -781,7 +786,11 @@ impl CoupledFolkVoice {
             art_mode_lunzhi: false,
             art_mode_harmonic: false,
             lunzhi_timer_s: 0.0,
+            lunzhi_next_step_s: 0.0,
             lunzhi_finger: 0,
+            human_rng: 0x9E37_79B9,
+            note_vib_rate_scale: 1.0,
+            note_atk_scale: 1.0,
             vib_scale_target: 1.0,
             vib_scale_smooth: 1.0,
             breath_cc_target: 1.0,
@@ -1087,6 +1096,27 @@ impl CoupledFolkVoice {
         }
     }
 
+    /// 确定性人性化双极微扰动，返回 `[-1.0, 1.0]`（独立借用 `rng` 以兼容 `match &mut self.engine`）。
+    #[inline]
+    fn next_human_bipolar_rng(rng: &mut u32) -> f32 {
+        let mut x = *rng;
+        if x == 0 {
+            x = 0x9E37_79B9;
+        }
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        *rng = x;
+        ((x as f32) * (1.0 / 2_147_483_648.0)) - 1.0
+    }
+
+    /// 计算带自然微时值摆动（rubato/swing）的连奏/滚奏/轮指下一次触发间隔。
+    #[inline]
+    fn humanized_repeat_step_rng(rng: &mut u32, base_hz: f32, jitter_frac: f32) -> f32 {
+        let j = Self::next_human_bipolar_rng(rng) * jitter_frac;
+        ((1.0 / base_hz) * (1.0 + j)).clamp(0.032, 0.16)
+    }
+
     /// 触发音符（零堆分配）。
     #[allow(clippy::too_many_arguments)]
     pub fn note_on_hz(
@@ -1111,10 +1141,20 @@ impl CoupledFolkVoice {
             self.breath_env = 0.0;
         }
 
-        let legato = (legato || self.legato_pedal) && self.active && !need_rebuild;
+        let was_active = self.active && !need_rebuild;
+        let prev_f0 = self.cur_f0;
+        let legato = (legato || self.legato_pedal) && was_active;
         let f0 = clamp_instrument_f0(inst, f0_hz);
         self.vel_norm = vel_norm.clamp(0.08, 1.0);
-        self.vib_rate_hz = vib_rate_hz.clamp(3.2, 7.2);
+        // 确定性每音微扰：避免连续同音符呈现克隆式机械感
+        self.human_rng ^= f0.to_bits().rotate_left(5) ^ self.vel_norm.to_bits().rotate_right(3);
+        if self.human_rng == 0 {
+            self.human_rng = 0x9E37_79B9;
+        }
+        self.note_vib_rate_scale = 1.0 + 0.035 * Self::next_human_bipolar_rng(&mut self.human_rng);
+        self.note_atk_scale = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
+        self.lunzhi_next_step_s = 0.0;
+        self.vib_rate_hz = (vib_rate_hz * self.note_vib_rate_scale).clamp(3.2, 7.4);
         self.vib_depth_cents = vib_depth_cents.clamp(0.0, 48.0);
         self.vib_delay_s = (vib_delay_ms * 0.001).clamp(0.02, 0.45);
         self.sustain_held_off = false;
@@ -1148,10 +1188,35 @@ impl CoupledFolkVoice {
             self.slide_elapsed_s = 0.0;
             self.slide_active = libm::fabsf(self.cur_f0 - f0) > 0.3;
         } else {
-            self.cur_f0 = f0;
-            self.target_f0 = f0;
-            self.slide_start_f0 = f0;
-            self.slide_active = false;
+            // 吹管/拉弦乐句内向上大跳（>= 4 半音）时赋予轻微自然上冲气口（-15..-24 音分，32..42 ms）
+            let allow_leap_scoop = was_active
+                && prev_f0 > 30.0
+                && f0 > prev_f0 * 1.26
+                && !inst.is_plucked()
+                && !inst.is_percussive()
+                && !matches!(
+                    inst,
+                    CoupledFolkInstrument::TangPaixiao
+                        | CoupledFolkInstrument::TangSheng
+                        | CoupledFolkInstrument::TangBei
+                );
+            if allow_leap_scoop {
+                let u01 = 0.5 + 0.5 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                let scoop_cents = -(15.0 + 9.0 * u01);
+                let start_f0 =
+                    clamp_instrument_f0(inst, f0 * libm::powf(2.0, scoop_cents / 1200.0));
+                self.slide_start_f0 = start_f0;
+                self.cur_f0 = start_f0;
+                self.target_f0 = f0;
+                self.slide_dur_s = 0.032 + 0.010 * u01;
+                self.slide_elapsed_s = 0.0;
+                self.slide_active = true;
+            } else {
+                self.cur_f0 = f0;
+                self.target_f0 = f0;
+                self.slide_start_f0 = f0;
+                self.slide_active = false;
+            }
             self.vib_phase = 0.0;
         }
 
@@ -1507,7 +1572,7 @@ impl CoupledFolkVoice {
             }
             CoupledEngineSlot::Xun(eng) => {
                 is_mono_source = true;
-                let atk_s = 0.062_f32;
+                let atk_s = 0.062_f32 * self.note_atk_scale;
                 let rel_s = 0.200_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
@@ -1517,8 +1582,8 @@ impl CoupledFolkVoice {
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
 
-                let breath_mod = 1.0 + 0.032 * vib_lfo;
-                let pressure = ((0.66 + 0.30 * wind_dyn_cc.min(1.25))
+                let breath_mod = 1.0 + 0.036 * vib_lfo;
+                let pressure = ((0.54 + 0.38 * wind_dyn_cc.min(1.25))
                     * (0.86 + 0.18 * self.vel_norm)
                     * self.breath_env
                     * breath_mod)
@@ -1625,9 +1690,14 @@ impl CoupledFolkVoice {
 
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 10.2_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 10.2, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 10.2, 0.075);
                         self.bow_dir = -self.bow_dir;
                     }
                 }
@@ -1667,14 +1737,26 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Pipa(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = (1.0 / 14.2_f32).clamp(0.05, 0.09);
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 14.2, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 14.2, 0.075);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) % 5;
-                        let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.80)
-                                .clamp(0.12, 1.15);
-                        eng.pluck_lunzhi(self.target_f0, dyn_vel, self.lunzhi_finger);
+                        // 五指自然强弱轮廓（食/中/名/小/挑）+ 微随机力度与触弦音高漂移
+                        const FINGER_CONTOUR: [f32; 5] = [0.90, 0.79, 0.75, 0.71, 0.85];
+                        let vj = 1.0 + 0.065 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                        let pj = 1.0 + 0.0022 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                        let dyn_vel = (self.vel_norm
+                            * self.expr_smooth
+                            * self.breath_cc_smooth
+                            * FINGER_CONTOUR[self.lunzhi_finger]
+                            * vj)
+                            .clamp(0.12, 1.15);
+                        eng.pluck_lunzhi(self.target_f0 * pj, dyn_vel, self.lunzhi_finger);
                     }
                 }
                 eng.process_sample()
@@ -1682,15 +1764,22 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Sanxian(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 12.8_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 12.8, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 12.8, 0.075);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.80 } else { 0.68 };
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.69 };
+                        let vj = 1.0 + 0.07 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                        let pj = 1.0 + 0.0018 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
-                                .clamp(0.14, 1.08);
-                        eng.pluck(self.target_f0, dyn_vel);
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
+                                .clamp(0.14, 1.12);
+                        eng.pluck(self.target_f0 * pj, dyn_vel);
                     }
                 }
                 eng.process_sample()
@@ -1699,12 +1788,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangQuxiangPipa(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 9.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 9.5, 0.07);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 9.5, 0.07);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.88 } else { 0.76 };
+                        let vj = 1.0 + 0.065 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.84)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.15);
                         eng.pluck_bachi(self.target_f0, dyn_vel, self.lunzhi_finger == 0);
                     }
@@ -1714,14 +1810,25 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangWuxianPipa(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 11.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 11.5, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 11.5, 0.075);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) % 5;
-                        let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.82)
-                                .clamp(0.14, 1.15);
-                        eng.pluck_finger(self.target_f0, dyn_vel, self.lunzhi_finger);
+                        const FINGER_CONTOUR: [f32; 5] = [0.90, 0.80, 0.76, 0.72, 0.86];
+                        let vj = 1.0 + 0.065 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                        let pj = 1.0 + 0.0020 * Self::next_human_bipolar_rng(&mut self.human_rng);
+                        let dyn_vel = (self.vel_norm
+                            * self.expr_smooth
+                            * self.breath_cc_smooth
+                            * FINGER_CONTOUR[self.lunzhi_finger]
+                            * vj)
+                            .clamp(0.14, 1.15);
+                        eng.pluck_finger(self.target_f0 * pj, dyn_vel, self.lunzhi_finger);
                     }
                 }
                 eng.process_sample()
@@ -1872,9 +1979,14 @@ impl CoupledFolkVoice {
                 self.breath_env += (target_env - self.breath_env) * coeff;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 9.6_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 9.6, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 9.6, 0.075);
                         self.bow_dir = -self.bow_dir;
                     }
                 }
@@ -1913,11 +2025,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Zhongruan(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 13.8_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.8, 0.07);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.8, 0.07);
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.77 } else { 0.65 };
+                        let vj = 1.0 + 0.065 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.72)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.12, 1.05);
                         eng.pluck(self.target_f0, dyn_vel);
                     }
@@ -2096,11 +2216,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Bianqing(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 10.0_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 10.0, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 10.0, 0.065);
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.72 } else { 0.62 };
+                        let vj = 1.0 + 0.07 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.68)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 0.95);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2110,13 +2238,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangFangxiang(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 13.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.5, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.5, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.72 } else { 0.62 };
+                        let alt = if self.lunzhi_finger == 0 { 0.74 } else { 0.61 };
+                        let vj = 1.0 + 0.07 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 0.95);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2126,13 +2260,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangTongbo(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 15.0_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.0, 0.07);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.0, 0.07);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.70 } else { 0.58 };
+                        let alt = if self.lunzhi_finger == 0 { 0.72 } else { 0.57 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 0.95);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2143,13 +2283,19 @@ impl CoupledFolkVoice {
                 is_mono_source = true;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 16.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 16.5, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 16.5, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.72 };
+                        let alt = if self.lunzhi_finger == 0 { 0.86 } else { 0.71 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.05);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2161,13 +2307,19 @@ impl CoupledFolkVoice {
                 is_mono_source = true;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 12.0_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 12.0, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 12.0, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.69 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.05);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2179,13 +2331,19 @@ impl CoupledFolkVoice {
                 is_mono_source = true;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 14.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 14.5, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 14.5, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.69 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.05);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2197,13 +2355,19 @@ impl CoupledFolkVoice {
                 is_mono_source = true;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 13.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.5, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.5, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.69 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.05);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2215,13 +2379,19 @@ impl CoupledFolkVoice {
                 is_mono_source = true;
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 15.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.5, 0.065);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.5, 0.065);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.69 };
+                        let vj = 1.0 + 0.08 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.14, 1.05);
                         eng.strike(self.target_f0, dyn_vel);
                     }
@@ -2232,13 +2402,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangZheng(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 15.5_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.5, 0.075);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 15.5, 0.075);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.76 } else { 0.64 };
+                        let alt = if self.lunzhi_finger == 0 { 0.78 } else { 0.64 };
+                        let vj = 1.0 + 0.07 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.12, 1.02);
                         eng.pluck(self.target_f0, dyn_vel);
                     }
@@ -2248,13 +2424,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangRuanxian(eng) => {
                 if self.art_mode_lunzhi && self.gate {
                     self.lunzhi_timer_s += inv_sr;
-                    let step_s = 1.0 / 13.6_f32;
-                    if self.lunzhi_timer_s >= step_s {
-                        self.lunzhi_timer_s -= step_s;
+                    if self.lunzhi_next_step_s <= 0.0 {
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.6, 0.07);
+                    }
+                    if self.lunzhi_timer_s >= self.lunzhi_next_step_s {
+                        self.lunzhi_timer_s -= self.lunzhi_next_step_s;
+                        self.lunzhi_next_step_s =
+                            Self::humanized_repeat_step_rng(&mut self.human_rng, 13.6, 0.07);
                         self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
-                        let alt = if self.lunzhi_finger == 0 { 0.76 } else { 0.66 };
+                        let alt = if self.lunzhi_finger == 0 { 0.78 } else { 0.65 };
+                        let vj = 1.0 + 0.065 * Self::next_human_bipolar_rng(&mut self.human_rng);
                         let dyn_vel =
-                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt * vj)
                                 .clamp(0.12, 1.02);
                         eng.pluck(self.target_f0, dyn_vel);
                     }

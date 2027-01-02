@@ -26,14 +26,14 @@ pub struct CalibratedBianzhongParams {
 
 impl Default for CalibratedBianzhongParams {
     fn default() -> Self {
-        // 40 维 HL 标定参数（loss=0.000，庄重青铜双模微拍频与温润余韵）
+        // 40 维 HL 标定 + 审听青铜泛音明亮度微调（庄重青铜双模微拍频 + 清晰撞木铜辉）
         Self {
-            decay_scale: 0.8400,
-            mallet_hardness: 0.4425,
+            decay_scale: 0.9000,
+            mallet_hardness: 0.6800,
             beat_depth: 0.7828,
-            hf_damp_scale: 1.0623,
-            hum_gain: 0.8333,
-            out_lp_alpha: 0.3243,
+            hf_damp_scale: 0.8600,
+            hum_gain: 0.8500,
+            out_lp_alpha: 0.5000,
         }
     }
 }
@@ -232,7 +232,7 @@ impl BianzhongSlot {
                 continue;
             }
             // 槌硬度决定高阶泛音激发衰减曲线（软毡槌压抑高频，硬木槌激发明亮铜辉）
-            let hi_roll = libm::powf(ratio, -(1.35 - 0.92 * hard));
+            let hi_roll = libm::powf(ratio, -(1.10 - 0.82 * hard));
             let tau = (tau0 * reg_tau) / libm::powf(ratio, 0.28 * hf_damp);
             let gl = 0.5 + pan;
             let gr = 0.5 - pan;
@@ -885,15 +885,15 @@ pub struct TangTongboParams {
 
 impl Default for TangTongboParams {
     fn default() -> Self {
-        // 40 维 HL 标定参数（青铜钹高频沙响与板模平衡 + 线性裕度）
+        // 40 维 HL 标定 + 审听青铜钹体泛音与高频沙响平衡（增强1.5-6kHz铜体，收敛>8kHz刺耳白噪）
         Self {
             nominal_f0: 520.0,
-            base_t60_s: 1.582,
-            wash_t60_s: 0.749,
-            wash_gain: 0.980,
-            modal_gain: 1.086,
-            out_lp_alpha: 0.860,
-            output_drive: 3.20,
+            base_t60_s: 1.620,
+            wash_t60_s: 0.760,
+            wash_gain: 0.720,
+            modal_gain: 1.850,
+            out_lp_alpha: 0.560,
+            output_drive: 6.00,
         }
     }
 }
