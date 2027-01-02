@@ -329,8 +329,8 @@ impl CoupledFolkInstrument {
             Self::TangQiangdi => 0.94,
             Self::MorinKhuur => 0.94,
             Self::Zhongruan => 1.08,
-            Self::MiaoDatongxiao => 0.96,
-            Self::Hulusi => 0.92,
+            Self::MiaoDatongxiao => 0.74,
+            Self::Hulusi => 0.76,
             Self::Bawu => 0.95,
             Self::Lusheng => 0.90,
             Self::Bianzhong => 1.12,
@@ -340,8 +340,8 @@ impl CoupledFolkInstrument {
             Self::TangJiegu => 1.00,
             Self::TangZheng => 0.84,
             Self::TangRuanxian => 1.06,
-            Self::TangPaixiao => 0.94,
-            Self::TangDongxiao => 0.92,
+            Self::TangPaixiao => 0.72,
+            Self::TangDongxiao => 0.66,
             Self::TangTongbo => 1.02,
             Self::TangMaoyuangu => 0.98,
             Self::TangDutangu => 1.00,
@@ -917,6 +917,7 @@ impl CoupledFolkVoice {
             Some(
                 CoupledFolkInstrument::Dizi
                     | CoupledFolkInstrument::Dongxiao
+                    | CoupledFolkInstrument::TangDongxiao
                     | CoupledFolkInstrument::TangHengdi
                     | CoupledFolkInstrument::MiaoDatongxiao
             )
@@ -987,6 +988,8 @@ impl CoupledFolkVoice {
                             match self.instrument {
                                 Some(
                                     CoupledFolkInstrument::Dizi
+                                    | CoupledFolkInstrument::Dongxiao
+                                    | CoupledFolkInstrument::Xun
                                     | CoupledFolkInstrument::Suona
                                     | CoupledFolkInstrument::TangHengdi
                                     | CoupledFolkInstrument::TangBili
@@ -994,17 +997,34 @@ impl CoupledFolkVoice {
                                     | CoupledFolkInstrument::MiaoDatongxiao
                                     | CoupledFolkInstrument::Hulusi
                                     | CoupledFolkInstrument::Bawu
-                                    | CoupledFolkInstrument::Lusheng,
+                                    | CoupledFolkInstrument::Lusheng
+                                    | CoupledFolkInstrument::TangSheng
+                                    | CoupledFolkInstrument::TangPaixiao
+                                    | CoupledFolkInstrument::TangDongxiao
+                                    | CoupledFolkInstrument::TangBei,
                                 ) => {
                                     self.art_mode_flutter = true;
                                 }
                                 Some(
                                     CoupledFolkInstrument::Pipa
+                                    | CoupledFolkInstrument::Sanxian
                                     | CoupledFolkInstrument::TangQuxiangPipa
                                     | CoupledFolkInstrument::TangWuxianPipa
                                     | CoupledFolkInstrument::TangPaiban
                                     | CoupledFolkInstrument::TangGeban
-                                    | CoupledFolkInstrument::Zhongruan,
+                                    | CoupledFolkInstrument::Zhongruan
+                                    | CoupledFolkInstrument::TangRuanxian
+                                    | CoupledFolkInstrument::TangZheng
+                                    | CoupledFolkInstrument::TangFangxiang
+                                    | CoupledFolkInstrument::TangTongbo
+                                    | CoupledFolkInstrument::Bianqing
+                                    | CoupledFolkInstrument::TangJiegu
+                                    | CoupledFolkInstrument::TangMaoyuangu
+                                    | CoupledFolkInstrument::TangDutangu
+                                    | CoupledFolkInstrument::TangDalagu
+                                    | CoupledFolkInstrument::TangJilougu
+                                    | CoupledFolkInstrument::Erhu
+                                    | CoupledFolkInstrument::MorinKhuur,
                                 ) => {
                                     self.art_mode_lunzhi = true;
                                     self.lunzhi_timer_s = 0.0;
@@ -1241,11 +1261,20 @@ impl CoupledFolkVoice {
                 if !legato {
                     self.bow_dir = -self.bow_dir;
                 }
-                let bow_vel = self.bow_dir * (0.13 + 0.12 * self.vel_norm) * self.expr_smooth;
+                let bow_vel = self.bow_dir
+                    * (0.13 + 0.12 * self.vel_norm)
+                    * self.expr_target
+                    * self.breath_cc_target;
                 let bow_force =
-                    (0.20 + 0.14 * self.vel_norm) * (0.76 + 0.48 * self.brightness_smooth);
-                let vib_semi = (self.vib_depth_cents / 100.0) * self.vib_scale_smooth;
-                eng.set_bow_state(f0, bow_vel, bow_force, self.slide_dur_s, vib_semi);
+                    (0.19 + 0.13 * self.vel_norm) * (0.76 + 0.48 * self.brightness_target);
+                let glide_s = if self.slide_active {
+                    self.slide_dur_s
+                } else {
+                    0.022
+                };
+                let vib_semi = (self.vib_depth_cents / 100.0) * self.vib_scale_target;
+                eng.set_vibrato_style(self.vib_rate_hz, self.vib_delay_s);
+                eng.set_bow_state(self.target_f0, bow_vel, bow_force, glide_s, vib_semi);
             }
             CoupledEngineSlot::Zhongruan(eng) => {
                 if self.art_mode_lunzhi {
@@ -1315,6 +1344,9 @@ impl CoupledFolkVoice {
                         CoupledFolkInstrument::Dizi => 0.010,
                         CoupledFolkInstrument::TangHengdi => 0.008,
                         CoupledFolkInstrument::MiaoDatongxiao => 0.008,
+                        CoupledFolkInstrument::TangSheng
+                        | CoupledFolkInstrument::TangPaixiao
+                        | CoupledFolkInstrument::TangDongxiao => 0.008,
                         _ => 0.0,
                     };
                 }
@@ -1396,23 +1428,36 @@ impl CoupledFolkVoice {
             }
         }
 
-        // 有机揉弦 / 气震相位推进
-        self.vib_phase += TWO_PI * self.vib_rate_hz * inv_sr;
+        // 有机揉弦 / 气震相位推进（加入缓慢呼吸漂移，避免机械正弦感）
+        let organic_drift = libm::sinf(TWO_PI * 0.37 * self.note_age_s + 0.7);
+        let inst_vib_rate = self.vib_rate_hz * (1.0 + 0.045 * organic_drift);
+        self.vib_phase += TWO_PI * inst_vib_rate * inv_sr;
         if self.vib_phase >= TWO_PI {
             self.vib_phase -= TWO_PI;
         }
         let vib_ramp = ((self.note_age_s - self.vib_delay_s) / 0.14).clamp(0.0, 1.0);
-        let vib_lfo = libm::sinf(self.vib_phase) * vib_ramp * self.vib_scale_smooth;
+        let vib_depth_mod = 1.0 + 0.12 * libm::sinf(TWO_PI * 0.53 * self.note_age_s);
+        let vib_lfo = libm::sinf(self.vib_phase) * vib_ramp * self.vib_scale_smooth * vib_depth_mod;
         let vib_semis = (self.vib_depth_cents / 100.0) * vib_lfo;
-
-        let inst_f0 = clamp_instrument_f0(
-            inst,
-            self.cur_f0 * libm::powf(2.0, (pitch_semis + vib_semis) / 12.0),
-        );
 
         // 2. 分乐器逐样本物理驱动（吹管将 CC2/CC11 映射到起振甜点区间 + 响度曲线，避免低 CC 掉出物理起振阈值）
         let wind_dyn_cc = (self.expr_smooth * self.breath_cc_smooth).clamp(0.15, 1.35);
-        let wind_level_scale = (0.20 + 0.84 * wind_dyn_cc.min(1.22)).clamp(0.18, 1.20);
+        // 气口强奏自然音高浮力（固定音管/簧片除外）
+        let swell_buoyancy_semis = if matches!(
+            inst,
+            CoupledFolkInstrument::TangPaixiao | CoupledFolkInstrument::TangSheng
+        ) || inst.is_plucked()
+            || inst.is_percussive()
+        {
+            0.0
+        } else {
+            ((wind_dyn_cc - 1.0).max(0.0) * 0.025).clamp(0.0, 0.03)
+        };
+        let inst_f0 = clamp_instrument_f0(
+            inst,
+            self.cur_f0 * libm::powf(2.0, (pitch_semis + vib_semis + swell_buoyancy_semis) / 12.0),
+        );
+        let wind_level_scale = (0.08 + 0.94 * wind_dyn_cc.min(1.22)).clamp(0.10, 1.22);
         let mut is_mono_source = false;
         let (mut l, mut r) = match &mut self.engine {
             CoupledEngineSlot::Suona(eng) => {
@@ -1558,7 +1603,11 @@ impl CoupledFolkVoice {
                     target_hz: inst_f0,
                     embouchure_tightness: embouchure,
                     tongue_valve: 0.0,
-                    flutter_depth: 0.0,
+                    flutter_depth: if self.art_mode_flutter && self.gate {
+                        0.32
+                    } else {
+                        0.0
+                    },
                     finger_slap_impulse: slap,
                     vib_ref_pressure: base_p,
                 };
@@ -1574,6 +1623,14 @@ impl CoupledFolkVoice {
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
 
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 10.2_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.bow_dir = -self.bow_dir;
+                    }
+                }
                 let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
                 let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
                 let bow_vel = if self.gate {
@@ -1622,7 +1679,22 @@ impl CoupledFolkVoice {
                 }
                 eng.process_sample()
             }
-            CoupledEngineSlot::Sanxian(eng) => eng.process_sample(),
+            CoupledEngineSlot::Sanxian(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 12.8_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.80 } else { 0.68 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.08);
+                        eng.pluck(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
             CoupledEngineSlot::Guzheng(eng) => eng.process_sample(),
             CoupledEngineSlot::TangQuxiangPipa(eng) => {
                 if self.art_mode_lunzhi && self.gate {
@@ -1798,6 +1870,14 @@ impl CoupledFolkVoice {
                     1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 9.6_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.bow_dir = -self.bow_dir;
+                    }
+                }
                 let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
                 let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
                 let bow_vel = if self.gate {
@@ -1864,8 +1944,8 @@ impl CoupledFolkVoice {
                 let slap = self.slap_impulse;
                 self.slap_impulse = 0.0;
                 let breath_mod = 1.0 + 0.036 * vib_lfo;
-                let pressure = ((0.60 + 0.28 * wind_dyn_cc.min(1.25))
-                    * (0.86 + 0.18 * self.vel_norm)
+                let pressure = ((0.50 + 0.36 * wind_dyn_cc.min(1.25))
+                    * (0.84 + 0.20 * self.vel_norm)
                     * self.breath_env
                     * breath_mod)
                     .clamp(0.0, 1.10);
@@ -1904,8 +1984,8 @@ impl CoupledFolkVoice {
                     0.0
                 };
                 let breath_mod = 1.0 + 0.038 * vib_lfo;
-                let pressure = ((0.56 + 0.24 * wind_dyn_cc.min(1.25))
-                    * (0.86 + 0.16 * self.vel_norm)
+                let pressure = ((0.48 + 0.32 * wind_dyn_cc.min(1.25))
+                    * (0.84 + 0.18 * self.vel_norm)
                     * self.breath_env
                     * breath_mod)
                     .clamp(0.0, 1.05);
@@ -2013,36 +2093,174 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Bianzhong(eng) => eng.process_sample(),
-            CoupledEngineSlot::Bianqing(eng) => eng.process_sample(),
-            CoupledEngineSlot::TangFangxiang(eng) => eng.process_sample(),
-            CoupledEngineSlot::TangTongbo(eng) => eng.process_sample(),
+            CoupledEngineSlot::Bianqing(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 10.0_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.68)
+                                .clamp(0.14, 0.95);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
+            CoupledEngineSlot::TangFangxiang(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 13.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.72 } else { 0.62 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 0.95);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
+            CoupledEngineSlot::TangTongbo(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 15.0_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.70 } else { 0.58 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 0.95);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
             CoupledEngineSlot::TangJiegu(eng) => {
                 is_mono_source = true;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 16.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.84 } else { 0.72 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.05);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangMaoyuangu(eng) => {
                 is_mono_source = true;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 12.0_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.05);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangDutangu(eng) => {
                 is_mono_source = true;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 14.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.05);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangDalagu(eng) => {
                 is_mono_source = true;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 13.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.05);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangJilougu(eng) => {
                 is_mono_source = true;
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 15.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.82 } else { 0.70 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.14, 1.05);
+                        eng.strike(self.target_f0, dyn_vel);
+                    }
+                }
                 let m = eng.tick();
                 (m, m)
             }
-            CoupledEngineSlot::TangZheng(eng) => eng.process_sample(),
-            CoupledEngineSlot::TangRuanxian(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangZheng(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 15.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.76 } else { 0.64 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.12, 1.02);
+                        eng.pluck(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
+            CoupledEngineSlot::TangRuanxian(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 13.6_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let alt = if self.lunzhi_finger == 0 { 0.76 } else { 0.66 };
+                        let dyn_vel =
+                            (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * alt)
+                                .clamp(0.12, 1.02);
+                        eng.pluck(self.target_f0, dyn_vel);
+                    }
+                }
+                eng.process_sample()
+            }
             CoupledEngineSlot::TangSheng(eng) => {
                 is_mono_source = true;
                 let atk_s = 0.020_f32;
@@ -2105,7 +2323,11 @@ impl CoupledFolkVoice {
                     open_holes: 0,
                     lip_bend: (-0.04 * turn_u).clamp(-0.35, 0.20),
                     vocal_formant_hz: 460.0 + 220.0 * self.brightness_smooth,
-                    flutter: 0.0,
+                    flutter: if self.art_mode_flutter && self.gate {
+                        0.28
+                    } else {
+                        0.0
+                    },
                     tongue_contact: 0.0,
                 };
                 let (wl, wr) = eng.tick(&ctrl);
@@ -2128,9 +2350,11 @@ impl CoupledFolkVoice {
                 } else {
                     0.0
                 };
-                let pressure = ((0.56 + 0.28 * wind_dyn_cc.min(1.25))
-                    * (0.86 + 0.16 * self.vel_norm)
-                    * self.breath_env)
+                let breath_mod = 1.0 + 0.030 * vib_lfo;
+                let pressure = ((0.48 + 0.34 * wind_dyn_cc.min(1.25))
+                    * (0.84 + 0.18 * self.vel_norm)
+                    * self.breath_env
+                    * breath_mod)
                     .clamp(0.0, 1.05);
                 let ctrl = JetWindControl {
                     breath_pressure: pressure,
@@ -2165,10 +2389,13 @@ impl CoupledFolkVoice {
                 } else {
                     0.0
                 };
-                let pressure = ((0.58 + 0.28 * wind_dyn_cc.min(1.25))
-                    * (0.86 + 0.16 * self.vel_norm)
+                let slap = self.slap_impulse;
+                self.slap_impulse = 0.0;
+                let base_p = ((0.48 + 0.36 * wind_dyn_cc.min(1.25))
+                    * (0.84 + 0.18 * self.vel_norm)
                     * self.breath_env)
                     .clamp(0.0, 1.05);
+                let pressure = (base_p * (1.0 + 0.038 * vib_lfo)).clamp(0.0, 1.08);
                 let ctrl = JetWindControl {
                     breath_pressure: pressure,
                     target_hz: inst_f0,
@@ -2179,8 +2406,8 @@ impl CoupledFolkVoice {
                     } else {
                         0.0
                     },
-                    finger_slap_impulse: 0.0,
-                    vib_ref_pressure: 0.0,
+                    finger_slap_impulse: slap,
+                    vib_ref_pressure: base_p,
                 };
                 let (wl, wr) = eng.tick(&ctrl);
                 (wl * wind_level_scale, wr * wind_level_scale)
