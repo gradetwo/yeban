@@ -9229,3 +9229,8 @@ msgstr "Ziehen des Automatisierungspunkts abgelehnt: Tick {} enthält bereits ei
 
 msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
 msgstr "[yeban-app] Ziehen des Automatisierungspunkts abgelehnt: Tick {} enthält bereits einen anderen Automatisierungspunkt (Wert {}); beide ursprünglichen Werte beibehalten, Projekt unverändert"
+msgid "输入设备枚举失败：{}"
+msgstr "Aufzählen der Eingabegeräte fehlgeschlagen: {}"
+
+msgid "等 {} 台"
+msgstr " (insgesamt {})"

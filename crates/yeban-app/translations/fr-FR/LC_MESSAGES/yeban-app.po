@@ -9229,3 +9229,8 @@ msgstr "Glisser-déposer du point d’automatisation refusé : le tick {} contie
 
 msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
 msgstr "[yeban-app] glisser-déposer du point d’automatisation refusé : le tick {} contient déjà un autre point d’automatisation (valeur {}) ; les deux valeurs d’origine conservées, projet inchangé"
+msgid "输入设备枚举失败：{}"
+msgstr "Échec de l'énumération des périphériques d'entrée : {}"
+
+msgid "等 {} 台"
+msgstr " ({} au total)"

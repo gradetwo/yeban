@@ -9229,3 +9229,8 @@ msgstr "Arraste do ponto de automação rejeitado: o tick {} já tem outro ponto
 
 msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
 msgstr "[yeban-app] arraste do ponto de automação rejeitado: o tick {} já tem outro ponto de automação (valor {}); ambos os valores originais mantidos, projeto inalterado"
+msgid "输入设备枚举失败：{}"
+msgstr "Falha ao enumerar dispositivos de entrada: {}"
+
+msgid "等 {} 台"
+msgstr " ({} no total)"

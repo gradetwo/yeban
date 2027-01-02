@@ -6471,8 +6471,10 @@ pub(super) fn degraded_device_pairs(
 
 /// 设备方向：降级文案与枚举失败文案都要点明是输出还是输入（T-FIX-2019498 D-02）。
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum DeviceDirection {
+pub enum DeviceDirection {
+    /// 输出方向。
     Output,
+    /// 输入方向。
     Input,
 }
 
@@ -6487,10 +6489,7 @@ impl DeviceDirection {
 }
 
 /// 降级提示的唯一拼法：点名最多 3 台设备 + 首条原因；余下用数量概括。
-pub(super) fn degraded_device_notice(
-    direction: DeviceDirection,
-    devices: &[(&str, &str)],
-) -> String {
+pub fn degraded_device_notice(direction: DeviceDirection, devices: &[(&str, &str)]) -> String {
     let shown = devices
         .iter()
         .take(3)
@@ -6498,7 +6497,7 @@ pub(super) fn degraded_device_notice(
         .collect::<Vec<_>>()
         .join("、");
     let rest = if devices.len() > 3 {
-        format!("等 {} 台", devices.len())
+        crate::trf!("等 {} 台", devices.len())
     } else {
         String::new()
     };
@@ -6514,7 +6513,7 @@ pub(super) fn degraded_device_notice(
 }
 
 /// 枚举错误的唯一可见化入口：输入/输出任一方向失败都要进面板状态行，
-pub(super) fn audio_panel_enumeration_notice(
+pub fn audio_panel_enumeration_notice(
     output: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
     input: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
 ) -> String {
@@ -6541,7 +6540,7 @@ pub(super) fn audio_panel_enumeration_notice(
                 "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
             )
         } else {
-            format!("输入设备枚举失败：{error}")
+            crate::trf!("输入设备枚举失败：{}", error)
         }),
     }
     notes.join(" · ")

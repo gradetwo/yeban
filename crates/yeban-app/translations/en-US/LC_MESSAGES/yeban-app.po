@@ -9230,3 +9230,8 @@ msgstr "Automation point drag rejected: tick {} already has another automation p
 
 msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
 msgstr "[yeban-app] automation point drag rejected: tick {} already has another automation point (value {}); both original values kept, project unchanged"
+msgid "输入设备枚举失败：{}"
+msgstr "Failed to enumerate input devices: {}"
+
+msgid "等 {} 台"
+msgstr " ({} in total)"
