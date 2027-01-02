@@ -2425,6 +2425,24 @@ impl Plan {
                     ),
                 );
                 preview.insert("wouldSkip".to_owned(), Value::from(!force && !changed));
+                // T-FIX-2021087 (ISS-MYC0KDXL-1ADB09): the dryRun save
+                // preview must disclose pending async renders and pending
+                // proposals exactly like the real save / close dryRun;
+                // previewing a save must not hide in-flight work.
+                let mut preview_value = Value::Object(std::mem::take(&mut preview));
+                attach_pending_renders(&mut preview_value, domain, RenderDisclosure::Save, true);
+                if let Value::Object(mut map) = preview_value {
+                    map.insert(
+                        "pendingCount".to_owned(),
+                        Value::from(domain.open_proposal_count()),
+                    );
+                    if let Some(pending) =
+                        pending_proposals_value(domain, PendingDisclosure::NoSave)
+                    {
+                        map.insert("pendingProposals".to_owned(), pending);
+                    }
+                    preview = map;
+                }
             }
             Self::Close {
                 save_first,
