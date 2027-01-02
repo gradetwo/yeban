@@ -3,6 +3,18 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// 离线渲染/导出重活线程：模态物理建模声部在默认 2 MiB 线程栈上构造会栈溢出，
+/// 预检与导出 worker 统一给足 64 MiB 栈（同一口径只定义一次）。
+fn spawn_render_worker(
+    name: &str,
+    work: impl FnOnce() + Send + 'static,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(work)
+}
+
 /// **六个模块入口的接线**：`.slint` 的按钮 → 已经存在的模块实现。
 pub fn wire_module_actions(
     ui: &MainWindow,
@@ -7076,6 +7088,8 @@ fn schedule_export_preflight(
         return;
     };
     super::project_io::set_export_wav_render_tracks(ui, &project);
+    // 新预检先清旧 SFZ 缺样本披露；成功返回后由同源解码报告重新写入。
+    update_export_wav_disclosure(ui, |disclosure| disclosure.sfz_missing = None);
     let (sample_rate, bit_depth, seconds, channels) = match parse_wav_export_options(ui) {
         Ok(options) => options,
         Err(reason) => {
@@ -7157,50 +7171,55 @@ fn schedule_export_preflight(
     let weak_pf_spawn_error = weak.clone();
     // 基线 882c9e137 合并的模态物理建模声部（CoupledModalSlot/ModalInstrumentVoice）
     // 在默认 2 MiB 工作线程栈上构造会栈溢出；预检线程显式给足栈，避免打开导出框即崩。
-    let spawned = std::thread::Builder::new()
-        .name("export-preflight".to_owned())
-        .stack_size(64 * 1024 * 1024)
-        .spawn(move || {
-            let assets_refs: Vec<_> = assets_shared
-                .iter()
-                .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
-                .collect();
-            let Ok(metrics) = crate::export_wav::preflight_export_metrics_with_limiter(
-                &project,
-                wav_options,
-                sfz,
-                &assets_refs,
-                None,
-                range.start_frame,
-                auto_limiter_if_hot,
-                Some(cancel),
-            ) else {
+    let spawned = spawn_render_worker("export-preflight", move || {
+        let assets_refs: Vec<_> = assets_shared
+            .iter()
+            .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
+            .collect();
+        let Ok(metrics) = crate::export_wav::preflight_export_metrics_with_limiter(
+            &project,
+            wav_options,
+            sfz,
+            &assets_refs,
+            None,
+            range.start_frame,
+            auto_limiter_if_hot,
+            Some(cancel),
+        ) else {
+            return;
+        };
+        // 与 MCP render_master 同源：缺样本披露只从本次渲染的
+        // `sfz_decoded` 计算，不另外扫描 SFZ 路径。
+        let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
+            .tracks
+            .iter()
+            .map(|(id, track)| (*id, track.name.clone()))
+            .collect();
+        let sfz_missing =
+            super::project_io::SfzMissingFact::from_decoded(&metrics.sfz_decoded, &sfz_track_names);
+        let _ = weak_pf.upgrade_in_event_loop(move |ui| {
+            if !export_preflight_is_current(generation)
+                || !ui.get_export_wav_open()
+                || wav_export_in_flight()
+            {
                 return;
-            };
-            let _ = weak_pf.upgrade_in_event_loop(move |ui| {
-                if !export_preflight_is_current(generation)
-                    || !ui.get_export_wav_open()
-                    || wav_export_in_flight()
-                {
-                    return;
-                }
-                let tp_text = metrics
-                    .true_peak_dbtp
-                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
-                let pre_tp_text = metrics
-                    .pre_limiter_true_peak_dbtp
-                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
-                let lufs_text = metrics
-                    .integrated_lufs
-                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
-                let (tp_text2, lufs_text2) = (tp_text.clone(), lufs_text.clone());
-                let lra_text = metrics
-                    .loudness_range_lu
-                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
-                // 只落事实快照：之后无论何时切换界面语言，四行披露都按当前语言重渲染。
-                let preflight = if metrics.auto_limiter_would_engage
-                    && !limiter_explicit_off
-                    && !limiter_requested
+            }
+            let tp_text = metrics
+                .true_peak_dbtp
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+            let pre_tp_text = metrics
+                .pre_limiter_true_peak_dbtp
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+            let lufs_text = metrics
+                .integrated_lufs
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
+            let (tp_text2, lufs_text2) = (tp_text.clone(), lufs_text.clone());
+            let lra_text = metrics
+                .loudness_range_lu
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
+            // 只落事实快照：之后无论何时切换界面语言，四行披露都按当前语言重渲染。
+            let preflight =
+                if metrics.auto_limiter_would_engage && !limiter_explicit_off && !limiter_requested
                 {
                     ExportPreflightLine::EstimateAutoLimiter {
                         range: range.clone(),
@@ -7222,18 +7241,19 @@ fn schedule_export_preflight(
                         lufs: lufs_text,
                     }
                 };
-                let measurement = ExportMeasurementLine::Preflight {
-                    tp: tp_text2,
-                    lufs: lufs_text2,
-                    lra: lra_text,
-                    limiter: metrics.limiter_engaged,
-                };
-                update_export_wav_disclosure(&ui, |disclosure| {
-                    disclosure.preflight = preflight;
-                    disclosure.measurement = measurement;
-                });
+            let measurement = ExportMeasurementLine::Preflight {
+                tp: tp_text2,
+                lufs: lufs_text2,
+                lra: lra_text,
+                limiter: metrics.limiter_engaged,
+            };
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.preflight = preflight;
+                disclosure.measurement = measurement;
+                disclosure.sfz_missing = sfz_missing;
             });
         });
+    });
     if let Err(error) = spawned {
         let reason = crate::trf!("预检工作线程启动失败：{}", error);
         let _ = weak_pf_spawn_error.upgrade_in_event_loop(move |ui| {
@@ -7434,6 +7454,7 @@ pub fn wire_module_actions_with_shared(
                 // T-FIX-2020952：打开即披露未合并提案（本次仅导出主分支）。
                 disclosure.pending_proposals =
                     export_pending_proposal_count(port_for_seed.as_deref());
+                disclosure.sfz_missing = None;
             });
             ui.set_export_wav_has_output(false);
             ui.set_export_wav_exporting(wav_export_in_flight());
@@ -8137,7 +8158,7 @@ pub fn wire_module_actions_with_shared(
                 disclosure.result = ExportResultLine::Empty;
             });
             ui.set_export_wav_has_output(false);
-            let worker = std::thread::spawn(move || {
+            let spawn_result = spawn_render_worker("export-wav", move || {
                 // ISS-MYACM2TE-CFBB18：先清扫同目录同目标前缀的自家残留临时文件（上次强杀留下的
                 // `.yeban.tmp-*`）；只认自家命名模式，删不掉的路径+字节数随回执/告警响亮披露。
                 let stale_lang = current_language();
@@ -8212,6 +8233,13 @@ pub fn wire_module_actions_with_shared(
                             } = execution;
                             let landed = report.path.display().to_string();
                             let sfz_counts = sfz_export_counts(&report.sfz_decoded);
+                            let sfz_missing_fact = super::project_io::SfzMissingFact::from_decoded(
+                                &report.sfz_decoded,
+                                &sfz_track_names,
+                            );
+                            let sfz_warning = sfz_missing_fact
+                                .as_ref()
+                                .map(super::project_io::SfzMissingFact::render);
                             let mut fields = vec![
                                 "outcome=ok".to_owned(),
                                 format!("path={landed}"),
@@ -8396,11 +8424,8 @@ pub fn wire_module_actions_with_shared(
                                 ));
                                 warnings.push(format!("⚠ 导出缺少音频素材：{summary}"));
                             }
-                            if let Some(sfz_warning) = sfz_export_warning_with_details(
-                                &report.sfz_decoded,
-                                &sfz_track_names,
-                            ) {
-                                warnings.push(sfz_warning);
+                            if let Some(sfz_warning) = &sfz_warning {
+                                warnings.push(sfz_warning.clone());
                             }
                             if let Some(note) = report.source_coexistence_notes.first() {
                                 warnings.push(format!("⚠ {note}"));
@@ -8416,13 +8441,17 @@ pub fn wire_module_actions_with_shared(
                             );
                             // toast 文本按完成当刻语言生成一次；对话框四行则只落事实快照，
                             // 之后切换语言由 refresh_export_wav_disclosure_language 重渲染。
-                            let success_line = export_success_line(
+                            let mut success_line = export_success_line(
                                 report.container,
                                 &range_for_result,
                                 report.render_empty,
                                 &durability_clause,
                                 &landed,
                             );
+                            if let Some(sfz_missing) = &sfz_warning {
+                                success_line.push_str(" · ");
+                                success_line.push_str(sfz_missing);
+                            }
                             let report_path_for_last_output = report.path.clone();
                             let preflight_fact = if auto_limiter_engaged {
                                 ExportPreflightLine::DoneAutoLimiter {
@@ -8448,6 +8477,7 @@ pub fn wire_module_actions_with_shared(
                                         range: range_for_disclosure,
                                         report: Box::new(report_for_result),
                                     };
+                                    slot.sfz_missing = sfz_missing_fact;
                                 });
                             if let Ok(mut slot) = last_output_for_worker.lock() {
                                 *slot = Some(report_path_for_last_output.clone());
@@ -8560,6 +8590,26 @@ pub fn wire_module_actions_with_shared(
                     }
                 }
             });
+            let worker = match spawn_result {
+                Ok(worker) => worker,
+                Err(error) => {
+                    WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
+                    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+                        *slot = None;
+                    }
+                    let reason = crate::trf!("导出工作线程启动失败：{}", error);
+                    let next = crate::tr!("关闭其他占用内存的程序后重试导出。");
+                    let receipt = module_receipt(
+                        "export-wav",
+                        &module_error_fields_with_next("worker-spawn-failed", &reason, &next),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    disclose_export_wav_failure(&ui, None, &reason, &next, &next);
+                    module_trace("export-wav", started, &receipt);
+                    return;
+                }
+            };
             if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
                 *pending = Some(worker);
             }

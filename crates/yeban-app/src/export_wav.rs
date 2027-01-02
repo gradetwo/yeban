@@ -2309,7 +2309,7 @@ pub fn clear_gui_pcm_cache() {
 }
 
 /// Read-only pre-export measurement computed from the exact render path.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ExportPreflightMetrics {
     /// True peak (dBTP; 16x oversampled) after optional limiter and tail fade.
     pub true_peak_dbtp: Option<f32>,
@@ -2325,6 +2325,10 @@ pub struct ExportPreflightMetrics {
     pub limiter_engaged: bool,
     /// Whether the underlying PCM was served from [`GUI_PCM_CACHE`].
     pub cache_hit: bool,
+    /// 与导出成品同源的模型 SFZ 解码报告（T-FIX-2021036）：预检复用
+    /// `RenderProjectOutput.sfz_decoded`，与 `WavExportReport.sfz_decoded`
+    /// 及 MCP `render_master` 的缺样本披露同一份数据，不在 GUI 另扫一套。
+    pub sfz_decoded: Vec<(EntityId, crate::sfz_load::SfzDecodeReport)>,
 }
 
 fn sfz_dependency_fingerprint(
@@ -2647,6 +2651,7 @@ pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
         auto_limiter_would_engage,
         limiter_engaged,
         cache_hit,
+        sfz_decoded: rendered.sfz_decoded,
     })
 }
 

@@ -12878,38 +12878,64 @@ pub(super) fn sfz_export_missing_detail_fields(
     fields
 }
 
-/// T-FIX-2003884：带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
-pub(super) fn sfz_export_warning_with_details(
-    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
-    track_names: &std::collections::BTreeMap<EntityId, String>,
-) -> Option<String> {
-    let mut base = sfz_export_warning(sfz_export_counts(decoded))?;
-    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
-    if !tracks.is_empty() {
-        let shown: Vec<&str> = tracks
-            .iter()
-            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
-            .map(String::as_str)
-            .collect();
-        base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+/// GUI 导出披露的 SFZ 缺样本**事实快照**（T-FIX-2021036）：预检与结果共用，
+/// 数据来源与 MCP `render_master` 相同（`RenderProjectOutput.sfz_decoded` /
+/// `WavExportReport.sfz_decoded`），不在 GUI 另扫 SFZ；渲染统一走 [`Self::render`]。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct SfzMissingFact {
+    counts: SfzExportCounts,
+    affected_tracks: Vec<String>,
+    missing_files: Vec<String>,
+}
+
+impl SfzMissingFact {
+    pub(super) fn from_decoded(
+        decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+        track_names: &std::collections::BTreeMap<EntityId, String>,
+    ) -> Option<Self> {
+        let counts = sfz_export_counts(decoded);
+        sfz_export_warning(counts)?;
+        let (affected_tracks, missing_files) = sfz_export_missing_targets(decoded, track_names);
+        Some(Self {
+            counts,
+            affected_tracks,
+            missing_files,
+        })
     }
-    if !files.is_empty() {
-        let shown: Vec<&str> = files
-            .iter()
-            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
-            .map(String::as_str)
-            .collect();
-        let more = if files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
-            format!(
-                "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
-                files.len()
-            )
-        } else {
-            String::new()
+
+    /// 带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
+    pub(super) fn render(&self) -> String {
+        let Some(mut base) = sfz_export_warning(self.counts) else {
+            return String::new();
         };
-        base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+        if !self.affected_tracks.is_empty() {
+            let shown: Vec<&str> = self
+                .affected_tracks
+                .iter()
+                .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+                .map(String::as_str)
+                .collect();
+            base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+        }
+        if !self.missing_files.is_empty() {
+            let shown: Vec<&str> = self
+                .missing_files
+                .iter()
+                .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+                .map(String::as_str)
+                .collect();
+            let more = if self.missing_files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+                format!(
+                    "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+                    self.missing_files.len()
+                )
+            } else {
+                String::new()
+            };
+            base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+        }
+        base
     }
-    Some(base)
 }
 
 /// 导出弹窗四行动态披露的**事实快照**（T-FIX-2020587）。
@@ -12929,6 +12955,10 @@ pub(super) struct ExportWavDisclosure {
     pub(super) pending_proposals: usize,
     /// 实际参与渲染 / 被静音独奏排除的轨道事实（预检/状态披露）。
     pub(super) render_tracks: Option<ExportRenderTracksFact>,
+    /// 模型 SFZ 缺样本/静音区间事实（预检与结果共用；来源统一为
+    /// `RenderProjectOutput.sfz_decoded` / `WavExportReport.sfz_decoded`，
+    /// 与 MCP `render_master` 同根缺样本披露，不另扫 SFZ）。
+    pub(super) sfz_missing: Option<SfzMissingFact>,
     /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
     pub(super) sections: Option<Vec<ExportSectionOption>>,
 }
@@ -13386,9 +13416,27 @@ impl ExportWavDisclosure {
                 preflight.push_str(&suffix);
             }
         }
+        let sfz_missing = self
+            .sfz_missing
+            .as_ref()
+            .map(SfzMissingFact::render)
+            .filter(|text| !text.is_empty());
+        if let Some(sfz_missing) = &sfz_missing {
+            if !preflight.is_empty() {
+                preflight.push_str(" · ");
+            }
+            preflight.push_str(sfz_missing);
+        }
         ui.set_export_wav_preflight(preflight.into());
         ui.set_export_wav_measurement(self.measurement.render(lang).into());
-        ui.set_export_wav_result(self.result.render(lang).into());
+        let mut result = self.result.render(lang);
+        if let Some(sfz_missing) = &sfz_missing {
+            if !result.is_empty() {
+                result.push('\n');
+            }
+            result.push_str(sfz_missing);
+        }
+        ui.set_export_wav_result(result.into());
     }
 }
 
