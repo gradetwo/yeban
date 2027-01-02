@@ -12624,6 +12624,142 @@ fn compile_insert_time_ops(
         });
     }
 
+    // 5) lyrics / markers / chords：同样锚定时间轴的工程级实体随内容整体平移。
+    //    只移 placements/sections/automation/映射点会让歌词、标记、和弦标注
+    //    静默停在原 tick，与移位后的音乐错位（ISS-MYCDRL55-7F1B9B）。
+    if project.lyrics.iter().any(|line| line.start_tick >= at_tick) {
+        let mut new_lines = Vec::with_capacity(project.lyrics.len());
+        for line in &project.lyrics {
+            let mut new_line = line.clone();
+            if line.start_tick >= at_tick {
+                new_line.start_tick = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    line.start_tick,
+                    delta_ticks,
+                    "lyrics.startTick",
+                    at_tick,
+                )?;
+            }
+            new_lines.push(new_line);
+        }
+        // 歌词要求 start_tick 严格升序：负向平移撞上未平移行时整批响亮拒绝，
+        // 不静默合并/丢行。
+        for pair in new_lines.windows(2) {
+            if pair[1].start_tick <= pair[0].start_tick {
+                return Err(fault_json!(invalid_param, format!(
+                        "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让歌词行 {} 与 {} 的起始 tick 不再严格升序（{} 后接 {}）；整批已原子拒绝，未改任何状态",
+                        pair[0].text, pair[1].text, pair[0].start_tick, pair[1].start_tick
+                    ), "reason": "rippleLyricsTickConflict",
+                    "field": "lyrics.startTick",
+                    "tick": pair[1].start_tick,
+                    "conflictingTick": pair[0].start_tick,
+                    "atTick": at_tick,
+                    "deltaTicks": delta_ticks,
+                    "stateChanged": false));
+            }
+        }
+        ops.push(Op::SetLyrics {
+            old_lines: project.lyrics.clone(),
+            new_lines,
+            lrc_text: None,
+        });
+    }
+
+    let mut marker_moves: Vec<(yeban_model::PlaybackMarker, yeban_model::PlaybackMarker)> =
+        Vec::new();
+    for marker in &project.markers {
+        if marker.tick < at_tick {
+            continue;
+        }
+        let new_tick = ripple_shift_tick(
+            INSERT_TIME_KIND,
+            marker.tick,
+            delta_ticks,
+            "markers.tick",
+            at_tick,
+        )?;
+        if new_tick < at_tick
+            && project
+                .markers
+                .iter()
+                .any(|other| other.tick == new_tick && other.id != marker.id)
+        {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让标记 {} 与未平移的标记撞到同一 tick {new_tick}；整批已原子拒绝，未改任何状态",
+                    marker.id
+                ), "reason": "rippleMarkerTickConflict",
+                "field": "markers.tick",
+                "markerId": marker.id.to_canonical_string(),
+                "tick": marker.tick,
+                "conflictingTick": new_tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        let mut new_marker = marker.clone();
+        new_marker.tick = new_tick;
+        marker_moves.push((marker.clone(), new_marker));
+    }
+    if delta_ticks > 0 {
+        marker_moves.sort_by_key(|(old, _)| std::cmp::Reverse(old.tick));
+    } else {
+        marker_moves.sort_by_key(|(old, _)| old.tick);
+    }
+    for (old_marker, new_marker) in marker_moves {
+        ops.push(Op::DeletePlaybackMarker { marker: old_marker });
+        ops.push(Op::AddPlaybackMarker { marker: new_marker });
+    }
+
+    if project.chords.iter().any(|chord| {
+        chord.tick >= at_tick
+            || (chord.tick < at_tick && at_tick < chord.tick.saturating_add(chord.duration_ticks))
+    }) {
+        let mut new_chords = Vec::with_capacity(project.chords.len());
+        for chord in &project.chords {
+            let mut new_chord = chord.clone();
+            if chord.tick >= at_tick {
+                new_chord.tick = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    chord.tick,
+                    delta_ticks,
+                    "chords.tick",
+                    at_tick,
+                )?;
+            } else if at_tick < chord.tick.saturating_add(chord.duration_ticks) {
+                // 跨 at_tick 的和弦标注与跨界段落同口径：起点不动、尾部同步
+                // 延长/缩短；时值归零或倒置时响亮拒绝。
+                let old_end = chord.tick.saturating_add(chord.duration_ticks);
+                let new_end = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    old_end,
+                    delta_ticks,
+                    "chords.endTick",
+                    at_tick,
+                )?;
+                if new_end <= chord.tick {
+                    return Err(fault_json!(invalid_param, format!(
+                            "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让跨界和弦标注 {} [{}, {}) 时值归零或倒置（新终点 {new_end}）；整批已原子拒绝，未改任何状态",
+                            chord.symbol, chord.tick, old_end
+                        ), "reason": "rippleChordRangeInvalid",
+                        "chordId": chord.id.to_canonical_string(),
+                        "oldStartTick": chord.tick,
+                        "oldEndTick": old_end,
+                        "newEndTick": new_end,
+                        "atTick": at_tick,
+                        "deltaTicks": delta_ticks,
+                        "stateChanged": false));
+                }
+                new_chord.duration_ticks = new_end - chord.tick;
+            }
+            new_chords.push(new_chord);
+        }
+        new_chords.sort_by_key(|chord| (chord.tick, chord.id));
+        ops.push(Op::SetChords {
+            old_chords: project.chords.clone(),
+            new_chords,
+        });
+    }
+
     Ok(ops)
 }
 

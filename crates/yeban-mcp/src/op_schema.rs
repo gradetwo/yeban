@@ -1724,7 +1724,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "insertTime",
-                "`insertTime` 原子时间插入/波纹移位：把 `atTick` 起的 placements、sections、automation 点整体平移 `deltaTicks`（正=插入右移，负=删除左移），一次调用编译成一个原子批次（单条历史提交、撤销一步还原）。跨 `atTick` 的 section 只把结尾同步加 delta（正延长/负缩短）并在 `warnings[]` 报 `sectionSpanningAtTickExtended`；跨起点的 placement 保持原位不切开并报 `placementSpanningAtTickUnchanged`；负向导致越界、段落折叠/重叠、摆放重叠或自动化点撞 tick 时整批响亮拒绝且不改工程",
+                "`insertTime` 原子时间插入/波纹移位：把 `atTick` 起的 placements、sections、automation 点、tempo/拍号映射点、歌词行、标记与和弦标注整体平移 `deltaTicks`（正=插入右移，负=删除左移），一次调用编译成一个原子批次（单条历史提交、撤销一步还原）。跨 `atTick` 的 section 只把结尾同步加 delta（正延长/负缩短）并在 `warnings[]` 报 `sectionSpanningAtTickExtended`；跨起点的 placement 保持原位不切开并报 `placementSpanningAtTickUnchanged`；负向导致越界、段落折叠/重叠、摆放重叠或自动化点撞 tick 时整批响亮拒绝且不改工程",
                 &["kind", "atTick", "deltaTicks"],
                 json!({
                     "kind": kind("insertTime"),
@@ -1732,7 +1732,7 @@ pub fn ops_items() -> Value {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": MAX_TIMELINE_TICK,
-                        "description": "波纹起点 tick（含）：起点大于等于该值的 placements/sections/automation 点参与平移",
+                        "description": "波纹起点 tick（含）：起点大于等于该值的 placements/sections/automation 点/映射点/歌词行/标记/和弦标注参与平移",
                     },
                     "deltaTicks": {
                         "type": "integer",
