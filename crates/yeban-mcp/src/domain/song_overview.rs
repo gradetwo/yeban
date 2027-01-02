@@ -460,7 +460,24 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
                 .collect(),
         },
     };
-    render_html_report_with_title(&dsp, title)
+    let mut html = render_html_report_with_title(&dsp, title);
+    // ISS-MXTGX65Q-C21125: DspBarSeries is bar-level only; disclose clearly when
+    // beat-resolution rows were collapsed to bar granularity for the HTML report.
+    if rows.len() < overview.bar_series.len() {
+        let anchor = "<div class=\"wrap\">";
+        let banner = format!(
+            "<div class=\"resolution-note\" style=\"padding:10px 12px;margin-bottom:12px;\
+             border:1px solid #6b9bd2;background:#182230;color:#dceaff\">\
+             Note: HTML report charts render at bar granularity ({} bars; collapsed from {} beat-level rows). \
+             Use <code>format: \"json\"</code> to inspect every beat-level row.</div>",
+            rows.len(),
+            overview.bar_series.len()
+        );
+        if let Some(pos) = html.find(anchor) {
+            html.insert_str(pos + anchor.len(), &banner);
+        }
+    }
+    html
 }
 
 /// T-FIX-1132：score-only 的 HTML 报告在通用报告顶部加一条醒目声明。

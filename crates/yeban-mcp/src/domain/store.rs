@@ -1912,9 +1912,22 @@ fn guard_export_root(
     output: &Path,
     project_path: Option<&Path>,
 ) -> Result<(), Fault> {
-    let explicit_root = std::env::var_os(ENV_EXPORT_ROOT)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from);
+    let explicit_root = match std::env::var_os(ENV_EXPORT_ROOT) {
+        None => None,
+        Some(value) if value.to_string_lossy().trim().is_empty() => {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`{ENV_EXPORT_ROOT}` is set to an empty or whitespace-only value; unset it to use default roots or set an absolute directory path"
+                ),
+                "rule": "emptyExportRootEnv",
+                "reason": "emptyExportRootEnv",
+                "env": ENV_EXPORT_ROOT,
+                "outputPath": output.display().to_string(),
+            ));
+        }
+        Some(value) => Some(PathBuf::from(value)),
+    };
     if let Some(ref root) = explicit_root {
         return guard_export_root_with(resolved, output, Some(root));
     }
