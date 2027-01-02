@@ -26,14 +26,14 @@ pub struct CalibratedBianzhongParams {
 
 impl Default for CalibratedBianzhongParams {
     fn default() -> Self {
-        // 40 维 HL 标定参数（loss=0.000，庄重青铜双模微拍频与温润余韵）
+        // 40 维 HL 标定 + 审听青铜泛音明亮度微调（庄重青铜双模微拍频 + 清晰撞木铜辉）
         Self {
-            decay_scale: 0.8400,
-            mallet_hardness: 0.4425,
+            decay_scale: 0.9000,
+            mallet_hardness: 0.6800,
             beat_depth: 0.7828,
-            hf_damp_scale: 1.0623,
-            hum_gain: 0.8333,
-            out_lp_alpha: 0.3243,
+            hf_damp_scale: 0.8600,
+            hum_gain: 0.8500,
+            out_lp_alpha: 0.5000,
         }
     }
 }
@@ -232,7 +232,7 @@ impl BianzhongSlot {
                 continue;
             }
             // 槌硬度决定高阶泛音激发衰减曲线（软毡槌压抑高频，硬木槌激发明亮铜辉）
-            let hi_roll = libm::powf(ratio, -(1.35 - 0.92 * hard));
+            let hi_roll = libm::powf(ratio, -(1.10 - 0.82 * hard));
             let tau = (tau0 * reg_tau) / libm::powf(ratio, 0.28 * hf_damp);
             let gl = 0.5 + pan;
             let gr = 0.5 - pan;
@@ -449,9 +449,9 @@ impl BianqingSlot {
 
         // 清脆木槌击石瞬态（0.9–2.2 ms）
         let dur_ms = 2.2 - 1.2 * hard;
-        self.click_len = ((dur_ms * 0.001 * sr) as usize).max(12);
+        self.click_len = ((dur_ms * 0.001 * sr) as usize).max(24);
         self.click_rem = self.click_len;
-        self.click_amp = vel * (0.09 + 0.15 * hard) * params.click_mix.clamp(0.2, 1.8);
+        self.click_amp = vel * (0.055 + 0.095 * hard) * params.click_mix.clamp(0.2, 1.8);
         self.age_s = 0.0;
         self.active = true;
     }
@@ -626,14 +626,14 @@ impl Default for TangFangxiangParams {
     fn default() -> Self {
         // 40 维 HL 标定参数（loss=0.000，清脆铁板弯曲泛音 + 线性动态裕度）
         Self {
-            base_t60_s: 1.844,
-            hi_damp_exp: 0.739,
-            mallet_ms: 0.85,
-            mallet_bright: 0.82,
-            mallet_gain: 0.571,
-            shimmer_gain: 0.965,
-            out_lp_alpha: 0.697,
-            output_drive: 3.898,
+            base_t60_s: 1.950,
+            hi_damp_exp: 0.560,
+            mallet_ms: 0.75,
+            mallet_bright: 0.94,
+            mallet_gain: 0.820,
+            shimmer_gain: 1.480,
+            out_lp_alpha: 0.920,
+            output_drive: 2.800,
         }
     }
 }
@@ -687,10 +687,10 @@ impl FangxiangSlot {
         let vel = velocity.clamp(0.05, 1.0);
         let nyq = 0.45 * sr;
 
-        let n_mal = ((p.mallet_ms * 0.001 * sr) as usize).clamp(8, 128);
+        let n_mal = ((p.mallet_ms * 0.001 * sr) as usize).clamp(24, 160);
         self.mallet_left = n_mal;
         self.mallet_total = n_mal;
-        self.mallet_amp = p.mallet_gain * libm::powf(vel, 1.15);
+        self.mallet_amp = p.mallet_gain * 0.34 * libm::powf(vel, 1.15);
         self.mallet_bright = (p.mallet_bright * (0.72 + 0.35 * vel)).clamp(0.20, 0.95);
         self.mallet_lp = 0.0;
 
@@ -729,8 +729,8 @@ impl FangxiangSlot {
             self.modes[i].r = r;
             self.modes[i].gain = gain;
             self.modes[i].pan = if i % 2 == 0 { 0.46 } else { 0.54 };
-            self.modes[i].u *= 0.12;
-            self.modes[i].v = self.modes[i].v * 0.12 + 0.085;
+            self.modes[i].u *= 0.52;
+            self.modes[i].v = self.modes[i].v * 0.52 + 0.36;
         }
     }
 
@@ -743,10 +743,10 @@ impl FangxiangSlot {
         if self.mallet_left > 0 {
             let idx = self.mallet_total - self.mallet_left;
             let ph = (idx as f32 + 0.5) / self.mallet_total as f32;
-            let env = libm::sinf(core::f32::consts::PI * ph);
+            let env = 0.5 * (1.0 - libm::cosf(core::f32::consts::TAU * ph));
             let n = self.next_noise();
-            self.mallet_lp += self.mallet_bright * (n - self.mallet_lp);
-            click = env * (0.45 * self.mallet_lp + 0.55 * env) * self.mallet_amp * 0.35;
+            self.mallet_lp += (self.mallet_bright * 0.65) * (n - self.mallet_lp);
+            click = env * (0.68 * self.mallet_lp + 0.32 * env) * self.mallet_amp * 0.36;
             self.mallet_left -= 1;
         }
         let mut l = click;
@@ -760,7 +760,7 @@ impl FangxiangSlot {
             let v_n = m.r * (m.s * m.u + m.c * m.v);
             m.u = u_n;
             m.v = v_n;
-            let out = u_n * m.gain * 0.30;
+            let out = u_n * m.gain * 0.56;
             l += out * (1.0 - m.pan);
             r += out * m.pan;
             e += u_n * u_n + v_n * v_n;
@@ -838,7 +838,7 @@ impl CoupledTangFangxiangEngine {
             l += sl;
             r += sr;
         }
-        let alpha = self.params.out_lp_alpha.clamp(0.10, 0.85);
+        let alpha = self.params.out_lp_alpha.clamp(0.10, 0.96);
         self.out_lp_l += alpha * (l - self.out_lp_l);
         self.out_lp_r += alpha * (r - self.out_lp_r);
         let dl = self.dc_l.process(self.out_lp_l);
@@ -885,15 +885,15 @@ pub struct TangTongboParams {
 
 impl Default for TangTongboParams {
     fn default() -> Self {
-        // 40 维 HL 标定参数（青铜钹高频沙响与板模平衡 + 线性裕度）
+        // 40 维 HL 标定 + 审听青铜钹体泛音与高频沙响平衡（增强1.5-6kHz铜体，收敛>8kHz刺耳白噪）
         Self {
             nominal_f0: 520.0,
-            base_t60_s: 1.582,
-            wash_t60_s: 0.749,
-            wash_gain: 0.980,
-            modal_gain: 1.086,
-            out_lp_alpha: 0.860,
-            output_drive: 3.20,
+            base_t60_s: 1.620,
+            wash_t60_s: 0.760,
+            wash_gain: 0.720,
+            modal_gain: 1.850,
+            out_lp_alpha: 0.560,
+            output_drive: 6.00,
         }
     }
 }
@@ -995,8 +995,8 @@ impl TongboSlot {
             self.modes[i].r = r;
             self.modes[i].gain = g;
             self.modes[i].pan = 0.42 + 0.16 * ((i % 3) as f32 * 0.5);
-            self.modes[i].u *= 0.15;
-            self.modes[i].v = self.modes[i].v * 0.15 + (0.09 + 0.03 * ((i % 2) as f32));
+            self.modes[i].u *= 0.55;
+            self.modes[i].v = self.modes[i].v * 0.55 + (0.10 + 0.03 * ((i % 2) as f32));
         }
     }
 

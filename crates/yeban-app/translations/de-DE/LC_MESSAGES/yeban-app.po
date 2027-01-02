@@ -5624,6 +5624,9 @@ msgstr "Auftauen fehlgeschlagen: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Die Spur ist bereits eingefroren: kein erneuter Bake, Projekt unverändert"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Die Spur ist noch nicht eingefroren: nichts aufzutauen, das Projekt bleibt unverändert"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze-Bake übersprungen: Spur „{}“ wurde nicht gebacken und nutzt wieder die Live-Quelle; Grund: {}"
 
@@ -7996,6 +7999,9 @@ msgstr "Das Löschen der ausgewählten Spuren wurde abgelehnt: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "{} ausgewählte Spuren gelöscht (Strg+Z zum Rückgängigmachen)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Farbe für {} ausgewählte Spuren geändert (Strg+Z zum Rückgängigmachen)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Taktart ab Takt {} auf {} gesetzt (Starttaktart unverändert)"
 
@@ -8947,3 +8953,18 @@ msgstr "Dieser Track befindet sich bereits im nächstgelegenen Ordner darüber"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "Über diesem Track gibt es keine Ordner-Spur"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Maximum 127 begrenzt; relative Velocity-Unterschiede wurden komprimiert"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Minimum 0 begrenzt; relative Velocity-Unterschiede wurden komprimiert"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Export abgelehnt: Der Ziel-Dateiname `{}` ist ungültig ({}). Bitte umbenennen und erneut versuchen — es wurden keine Bytes geschrieben und keine temporäre Datei hinterlassen."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Bitte einen gültigen Export-Dateinamen wählen und erneut versuchen."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Gruppenzug abgelehnt: Spur {} ist eingefroren, Clips auf einer eingefrorenen Spur lassen sich nicht verschieben (Spur zuerst auftauen, Position bleibt)"

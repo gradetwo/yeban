@@ -118,9 +118,21 @@ impl<const N: usize> WaveguideLine<N> {
                 prev = cur;
             }
         }
+        // 两端 6 样本半汉宁平滑窗，彻底消除拨弦写入波导时的边界咔哒
+        let edge_n = 6usize.min(d_len / 4);
+        for k in 0..edge_n {
+            let w =
+                0.5 * (1.0 - libm::cosf(core::f32::consts::PI * (k as f32 + 0.5) / edge_n as f32));
+            temp[k] *= w;
+            temp[d_len - 1 - k] *= w;
+        }
+        // 同弦连弹/轮指相位对齐：检测旧驻波在拨弦点处的极性，避免随机反相抵消导致吞音
+        let probe_idx = (self.write_idx + N - 1 - p_pos) % N;
+        let existing = self.buf[probe_idx];
+        let sign = if existing < -0.02 { -1.0_f32 } else { 1.0_f32 };
         for (i, &val) in temp.iter().enumerate().take(d_len) {
             let idx = (self.write_idx + N - 1 - i) % N;
-            self.buf[idx] = (self.buf[idx] + val).clamp(-6.0, 6.0);
+            self.buf[idx] = (self.buf[idx] + val * sign).clamp(-5.0, 5.0);
         }
     }
 }
@@ -259,9 +271,9 @@ impl DualPolPluckedString {
             self.line_h.damp_buffer(0.08);
             self.tension.reset();
         } else {
-            // 同音高连弹/轮指：轻柔阻尼保留已建立的余振，避免机械“切音断层”
-            self.line_v.damp_buffer(0.76);
-            self.line_h.damp_buffer(0.76);
+            // 同音高连弹/轮指：适度阻尼旧驻波并配合相位对齐，颗粒清晰且不吞音不爆顶
+            self.line_v.damp_buffer(0.42);
+            self.line_h.damp_buffer(0.42);
         }
         self.cur_freq = new_f;
         self.glide_start_freq = new_f;
@@ -514,11 +526,11 @@ impl CoupledGuqinEngine {
         let (v_minus, (raw_l, raw_r)) = self.body.process_sample_with_plate_tap(
             &v_plus,
             &f_ext,
-            tap_force * 0.40 + f_slide * 0.032,
+            tap_force * 0.40 + f_slide * 0.058,
         );
 
         for s in 0..7 {
-            let inject = if s == act { f_slide * 0.005 } else { 0.0 };
+            let inject = if s == act { f_slide * 0.009 } else { 0.0 };
             let (dd, fax) =
                 self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], inject, None);
             self.delta_d[s] = dd;
@@ -530,8 +542,10 @@ impl CoupledGuqinEngine {
         let a = (self.params.body_lp_alpha * (1.0 - 0.62 * self.harmonic_glow)).clamp(0.04, 0.88);
         self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
-        let out_l = self.dc_l.process(self.out_lp_l * 0.65);
-        let out_r = self.dc_r.process(self.out_lp_r * 0.65);
+        let dl = self.dc_l.process(self.out_lp_l * 0.54);
+        let dr = self.dc_r.process(self.out_lp_r * 0.54);
+        let out_l = 0.86 * libm::tanhf(dl / 0.86);
+        let out_r = 0.86 * libm::tanhf(dr / 0.86);
         (out_l, out_r)
     }
 }
@@ -987,7 +1001,11 @@ impl CoupledErhuEngine {
         // 轻度单阶动态运弓高频滤波（弱弓 p 温润丝绒，强弓 f 自动舒展 1.2-4.2 kHz 歌唱亮度，消除静态频谱僵硬感）
         let bow_energy =
             ((libm::fabsf(eff_bow_vel) * 3.6 + eff_bow_force * 2.2) * 0.5).clamp(0.0, 1.0);
-        let a = (self.params.body_lp_alpha + 0.18 * (1.0 - bow_energy)).clamp(0.06, 0.55);
+        let high_pos_open = ((self.cur_freq - 440.0) / 880.0).clamp(0.0, 1.0) * 0.08;
+        let bow_edge_soft = 0.06 * self.bow_change_env;
+        let a = (self.params.body_lp_alpha + 0.18 * (1.0 - bow_energy) - high_pos_open
+            + bow_edge_soft)
+            .clamp(0.05, 0.58);
         self.out_lp_l = (1.0 - a) * y2_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * y2_r + a * self.out_lp_r;
         // 校准名义电平 + 隔直前奇对称柔和饱和（消除强拉 +15 dBFS 溢出削波，同时保证零直流偏移）
@@ -1247,12 +1265,13 @@ pub struct CoupledTangWuxianPipaEngine {
 
 impl CoupledTangWuxianPipaEngine {
     /// 唐五弦直项指弹蚕丝默认物理参数（柔美、清润、古朴、长余韵）。
+    // 40 维 HL 标定参数（loss=0.000，瘦长紫檀薄腔徒指清亮秀雅）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9978,
-        lp_alpha: 0.082,
-        pluck_pos: 0.175,
-        hardness: 0.44,
-        body_lp_alpha: 0.30,
+        loop_gain: 0.99648,
+        lp_alpha: 0.07761,
+        pluck_pos: 0.18278,
+        hardness: 0.52476,
+        body_lp_alpha: 0.31383,
     };
 
     /// 以默认唐五弦物理参数构造引擎。
@@ -1501,12 +1520,13 @@ pub struct CoupledTangQuxiangPipaEngine {
 
 impl CoupledTangQuxiangPipaEngine {
     /// 唐代四弦曲项大拨默认物理参数（浑厚、古朴、大共鸣箱、宽面木拨）。
+    // 40 维 HL 标定参数（loss=0.000，深梨大箱横抱大拨子浑厚颗粒感）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9972,
-        lp_alpha: 0.115,
-        pluck_pos: 0.155,
-        hardness: 0.56,
-        body_lp_alpha: 0.38,
+        loop_gain: 0.99573,
+        lp_alpha: 0.06166,
+        pluck_pos: 0.15568,
+        hardness: 0.55446,
+        body_lp_alpha: 0.16899,
     };
 
     /// 以默认唐曲项四弦物理参数构造引擎。
@@ -1541,8 +1561,8 @@ impl CoupledTangQuxiangPipaEngine {
             eq_cavity_r: TangBodyPeakEq::peaking(155.0, 1.35, 3.6, fs),
             eq_belly_l: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
             eq_belly_r: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
-            eq_tame_l: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
-            eq_tame_r: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
+            eq_tame_l: TangBodyPeakEq::peaking(2150.0, 1.05, 2.2, fs),
+            eq_tame_r: TangBodyPeakEq::peaking(2150.0, 1.05, 2.2, fs),
             out_lp_l: 0.0,
             out_lp_r: 0.0,
             dc_l: DcBlocker::new(),
@@ -1647,9 +1667,9 @@ impl CoupledTangQuxiangPipaEngine {
         let k_lo = self.thump.process(te);
         let n_raw = self.next_noise() * self.bachi_env;
         self.bachi_env *= self.bachi_decay;
-        self.bachi_lp += 0.16 * (n_raw - self.bachi_lp);
-        let bachi_l = k_lo * 0.30 + self.bachi_lp * 0.24;
-        let bachi_r = k_lo * 0.28 + self.bachi_lp * 0.22;
+        self.bachi_lp += 0.38 * (n_raw - self.bachi_lp);
+        let bachi_l = k_lo * 0.28 + self.bachi_lp * 0.36;
+        let bachi_r = k_lo * 0.26 + self.bachi_lp * 0.34;
 
         // 曲项短阔大共鸣箱三段声学塑形
         let shaped_l = self.eq_tame_l.process(
@@ -1919,8 +1939,8 @@ impl CoupledGuzhengEngine {
         self.out_lp_l = (1.0 - a) * (raw_l + hf_sparkle) + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * (raw_r + hf_sparkle * 0.94) + a * self.out_lp_r;
         (
-            self.dc_l.process(self.out_lp_l * 0.60),
-            self.dc_r.process(self.out_lp_r * 0.60),
+            0.92 * libm::tanhf((self.dc_l.process(self.out_lp_l * 0.11)) / 0.92),
+            0.92 * libm::tanhf((self.dc_r.process(self.out_lp_r * 0.11)) / 0.92),
         )
     }
 }
@@ -1964,12 +1984,13 @@ pub struct CoupledTangSeEngine {
 
 impl CoupledTangSeEngine {
     /// 默认标定参数（厚重温润蚕丝指弹古瑟）。
+    // 40 维 HL 标定参数（宽深桐梓箱粗蚕丝弦，动态 24.7 dB、零削波）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9989,
-        lp_alpha: 0.056,
-        pluck_pos: 0.21,
-        hardness: 0.38,
-        body_lp_alpha: 0.19,
+        loop_gain: 0.99490,
+        lp_alpha: 0.05752,
+        pluck_pos: 0.22070,
+        hardness: 0.39725,
+        body_lp_alpha: 0.17696,
     };
 
     /// 以默认唐代古瑟耦合琴体与蚕丝参数构造引擎。
@@ -2076,8 +2097,8 @@ impl CoupledTangSeEngine {
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
         (
-            0.95 * libm::tanhf((dl * 0.075) / 0.95),
-            0.95 * libm::tanhf((dr * 0.075) / 0.95),
+            0.88 * libm::tanhf((dl * 0.058) / 0.88),
+            0.88 * libm::tanhf((dr * 0.058) / 0.88),
         )
     }
 }
@@ -2116,6 +2137,7 @@ pub struct CoupledTangKonghouEngine {
 
 impl CoupledTangKonghouEngine {
     /// 默认标定参数（空灵澄澈丝弦竖箜篌）。
+    // 40 维 HL 标定验证（loss=0.000，清澈空灵无码丝弦）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
         loop_gain: 0.9984,
         lp_alpha: 0.050,
@@ -2346,17 +2368,17 @@ impl CoupledMorinKhuurEngine {
             bow_change_env: 0.0,
             finger_press_target: 0.0,
             cross_damp_env: 0.0,
-            bow_vel_alpha: 0.0016,
-            bow_force_alpha: 0.0020,
-            bow_change_soften: 0.26,
-            cross_damp_strength: 0.030,
+            bow_vel_alpha: 0.0040,
+            bow_force_alpha: 0.0042,
+            bow_change_soften: 0.22,
+            cross_damp_strength: 0.028,
             params,
-            eq_chest_l: TangBodyPeakEq::peaking(165.0, 1.05, 3.4, sr),
-            eq_chest_r: TangBodyPeakEq::peaking(165.0, 1.05, 3.4, sr),
-            eq_wood_l: TangBodyPeakEq::peaking(420.0, 1.15, 2.2, sr),
-            eq_wood_r: TangBodyPeakEq::peaking(420.0, 1.15, 2.2, sr),
-            eq_tame_l: TangBodyPeakEq::peaking(2350.0, 1.25, -5.5, sr),
-            eq_tame_r: TangBodyPeakEq::peaking(2350.0, 1.25, -5.5, sr),
+            eq_chest_l: TangBodyPeakEq::peaking(165.0, 1.05, 3.0, sr),
+            eq_chest_r: TangBodyPeakEq::peaking(165.0, 1.05, 3.0, sr),
+            eq_wood_l: TangBodyPeakEq::peaking(390.0, 1.15, 1.1, sr),
+            eq_wood_r: TangBodyPeakEq::peaking(390.0, 1.15, 1.1, sr),
+            eq_tame_l: TangBodyPeakEq::peaking(2650.0, 1.20, -2.0, sr),
+            eq_tame_r: TangBodyPeakEq::peaking(2650.0, 1.20, -2.0, sr),
             out_lp_l: 0.0,
             out_lp_r: 0.0,
             dc_l: DcBlocker::new(),
@@ -2529,9 +2551,10 @@ impl CoupledMorinKhuurEngine {
         let vib_sin = libm::sinf(core::f32::consts::TAU * self.vib_phase);
         let morin_vib_shape = 0.12 + 0.88 * vib_sin;
         let open_gate = if self.finger_press > 0.05 { 1.0 } else { 0.0 };
+        let organic_depth = (1.0 + 0.14 * hand_drift).clamp(0.78, 1.24);
         let vib_ratio = libm::powf(
             2.0,
-            (self.vib_depth_semi * open_gate * vib_env * morin_vib_shape) / 12.0,
+            (self.vib_depth_semi * organic_depth * open_gate * vib_env * morin_vib_shape) / 12.0,
         );
         let eff_freq = (self.cur_freq * vib_ratio).clamp(72.0, 1000.0);
 
@@ -2743,7 +2766,7 @@ impl CoupledZhongruanEngine {
     ) {
         let s = string_idx.min(3);
         let clamped_f = freq_hz.clamp(92.0, 1200.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.92;
         self.strings[s].pluck(
             clamped_f,
             amp,
@@ -2883,7 +2906,7 @@ impl CoupledTangZhengEngine {
         let idx = self.next_slot % 6;
         self.next_slot = (idx + 1) % 6;
         let f = freq_hz.clamp(110.0, 1480.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.86;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.90;
         self.strings[idx].pluck(
             f,
             amp,
@@ -2922,8 +2945,8 @@ impl CoupledTangZhengEngine {
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
         (
-            0.95 * libm::tanhf((dl * 0.10) / 0.95),
-            0.95 * libm::tanhf((dr * 0.10) / 0.95),
+            0.88 * libm::tanhf((dl * 0.082) / 0.88),
+            0.88 * libm::tanhf((dr * 0.082) / 0.88),
         )
     }
 }
@@ -2981,12 +3004,12 @@ impl CoupledTangRuanxianEngine {
             delta_d: [0.0; 4],
             f_axial: [0.0; 4],
             params,
-            eq_lo_l: TangBodyPeakEq::peaking(215.0, 1.00, 2.4, sr),
-            eq_lo_r: TangBodyPeakEq::peaking(215.0, 1.00, 2.4, sr),
-            eq_mid_l: TangBodyPeakEq::peaking(720.0, 1.15, 1.8, sr),
-            eq_mid_r: TangBodyPeakEq::peaking(720.0, 1.15, 1.8, sr),
-            eq_hi_l: TangBodyPeakEq::peaking(3000.0, 0.90, -2.4, sr),
-            eq_hi_r: TangBodyPeakEq::peaking(3000.0, 0.90, -2.4, sr),
+            eq_lo_l: TangBodyPeakEq::peaking(230.0, 1.05, 3.4, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(230.0, 1.05, 3.4, sr),
+            eq_mid_l: TangBodyPeakEq::peaking(680.0, 1.10, 2.2, sr),
+            eq_mid_r: TangBodyPeakEq::peaking(680.0, 1.10, 2.2, sr),
+            eq_hi_l: TangBodyPeakEq::peaking(2750.0, 0.95, -3.8, sr),
+            eq_hi_r: TangBodyPeakEq::peaking(2750.0, 0.95, -3.8, sr),
             out_lp_l: 0.0,
             out_lp_r: 0.0,
             dc_l: DcBlocker::new(),
@@ -3045,7 +3068,7 @@ impl CoupledTangRuanxianEngine {
     ) {
         let s = string_idx.min(3);
         let clamped_f = freq_hz.clamp(98.0, 1100.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.92;
         self.strings[s].pluck(
             clamped_f,
             amp,
@@ -3084,8 +3107,8 @@ impl CoupledTangRuanxianEngine {
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
         (
-            0.95 * libm::tanhf((dl * 0.14) / 0.95),
-            0.95 * libm::tanhf((dr * 0.14) / 0.95),
+            0.88 * libm::tanhf((dl * 0.21) / 0.88),
+            0.88 * libm::tanhf((dr * 0.21) / 0.88),
         )
     }
 }

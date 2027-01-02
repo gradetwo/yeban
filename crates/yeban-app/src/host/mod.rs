@@ -959,7 +959,9 @@ pub(super) fn refresh_roll_dense_bitmap(ui: &MainWindow) {
             let v = velocities.row_data(i).unwrap_or(0.0).clamp(0.0, 1.0);
             let x0 = (56.0 + 12.0 + pos + pan + shift + 30.0) * scale;
             let x1 = x0 + 6.0 * scale;
-            let y0 = (vh - 4.0 - 28.0 * v) * scale;
+            // 与非 dense 柱同一最小高度口径：0 力度也要留可见标记（T-FIX-2021402）。
+            let bar_h = (28.0 * v).max(crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX);
+            let y0 = (vh - 4.0 - bar_h) * scale;
             let y1 = (vh - 4.0) * scale;
             dense_fill_rect(pixels, vwu, vwu, vhu, x0, y0, x1, y1, gold);
             if selected.row_data(i).unwrap_or(false) {

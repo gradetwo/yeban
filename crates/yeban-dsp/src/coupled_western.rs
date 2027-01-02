@@ -1416,6 +1416,10 @@ pub struct CoupledChamberCelloEngine {
     cur_bow_vel: f32,
     cur_bow_force: f32,
     cur_vib_depth_semi: f32,
+    vib_rate_hz: f32,
+    vib_delay_s: f32,
+    phrase_age_s: f32,
+    human_rng: u32,
     output_gain: f32,
     fs: f32,
 }
@@ -1450,7 +1454,11 @@ impl CoupledChamberCelloEngine {
             cur_bow_vel: 0.0,
             cur_bow_force: 0.0,
             cur_vib_depth_semi: 0.20,
-            output_gain: 0.40,
+            vib_rate_hz: 5.4,
+            vib_delay_s: 0.22,
+            phrase_age_s: 0.0,
+            human_rng: 0xC311_0A57,
+            output_gain: 0.68,
             fs,
         }
     }
@@ -1468,6 +1476,7 @@ impl CoupledChamberCelloEngine {
         self.eq_air_r.reset();
         self.silk_lp_l = 0.0;
         self.silk_lp_r = 0.0;
+        self.phrase_age_s = 0.0;
     }
 
     /// 按 40 维 HL 标定倍率缩放核心声学参数。
@@ -1483,7 +1492,23 @@ impl CoupledChamberCelloEngine {
 
     /// 设置目标基频与滑音过渡时长。
     pub fn set_target_note(&mut self, f0_hz: f32, glide_s: f32) {
-        self.cur_f0_hz = f0_hz.clamp(62.0, 880.0);
+        let next_f0 = f0_hz.clamp(62.0, 880.0);
+        if libm::fabsf(next_f0 - self.cur_f0_hz) > 0.5 {
+            self.phrase_age_s = 0.0;
+            // 确定性每音揉弦速率微扰（±3.5%），避免连续长音机械同频
+            let mut x = self.human_rng ^ next_f0.to_bits().rotate_left(7);
+            if x == 0 {
+                x = 0xC311_0A57;
+            }
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            self.human_rng = x;
+            let bipolar = ((x as f32) * (1.0 / 2_147_483_648.0)) - 1.0;
+            let rate = (self.vib_rate_hz * (1.0 + 0.035 * bipolar)).clamp(3.6, 7.2);
+            self.core.set_vibrato_style(rate, self.vib_delay_s);
+        }
+        self.cur_f0_hz = next_f0;
         self.core.set_bow_state(
             self.cur_f0_hz,
             self.cur_bow_vel,
@@ -1504,8 +1529,11 @@ impl CoupledChamberCelloEngine {
 
     /// 设置揉弦速率、起揉延迟与深度。
     pub fn set_vibrato(&mut self, rate_hz: f32, delay_s: f32, depth_semi: f32) {
+        self.vib_rate_hz = rate_hz.clamp(3.4, 7.5);
+        self.vib_delay_s = delay_s.clamp(0.02, 0.55);
         self.cur_vib_depth_semi = depth_semi.clamp(0.0, 0.55);
-        self.core.set_vibrato_style(rate_hz, delay_s);
+        self.core
+            .set_vibrato_style(self.vib_rate_hz, self.vib_delay_s);
         self.core.set_bow_state(
             self.cur_f0_hz,
             self.cur_bow_vel,
@@ -1531,7 +1559,10 @@ impl CoupledChamberCelloEngine {
             self.eq_bridge_r
                 .tick(self.eq_b1_r.tick(self.eq_a0_r.tick(self.silk_lp_r))),
         );
-        let g = self.output_gain;
+        self.phrase_age_s += 1.0 / self.fs;
+        // 缓慢运弓呼吸律动（0.42 Hz ±3.2%），赋予长音自然弓臂起伏
+        let bow_breath = 1.0 + 0.032 * libm::sinf(TWO_PI * 0.42 * self.phrase_age_s);
+        let g = self.output_gain * bow_breath;
         (libm::tanhf(l * g) * 0.90, libm::tanhf(r * g) * 0.90)
     }
 }

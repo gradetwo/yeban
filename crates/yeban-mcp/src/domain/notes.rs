@@ -29,8 +29,8 @@ use yeban_model::{
 use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
 
 use super::error::{
-    Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, bounded_value_echo,
-    from_model,
+    Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, bounded_echo_value,
+    bounded_value_echo, from_model,
 };
 use super::extension_pure::LaneKind;
 use super::humanize::{self, HumanizeModel, StructuredParams};
@@ -1774,7 +1774,12 @@ pub const SELECTION_START_TICK_FIELD: &str = "startTick";
 pub const SELECTION_END_TICK_FIELD: &str = "endTick";
 
 /// Parse optional `noteIds` / `startTick` / `endTick` selection filter fields.
-fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFilter, Fault> {
+/// `owner` is the enclosing op kind, used to keep validation field paths
+/// attributed to the op the caller actually submitted.
+fn parse_selection_filter(
+    object: &Map<String, Value>,
+    owner: &str,
+) -> Result<NoteSelectionFilter, Fault> {
     let note_ids = match object.get(SELECTION_NOTE_IDS_FIELD) {
         // T-FIX-2021066: only an omitted field selects the whole clip; an
         // explicit null (or any non-array) is rejected below, never
@@ -1827,14 +1832,21 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
             ));
         }
     };
-    let start_tick = read_optional_u64(object, SELECTION_START_TICK_FIELD)?;
-    let end_tick = read_optional_u64(object, SELECTION_END_TICK_FIELD)?;
+    let start_tick = read_optional_u64_in(object, owner, SELECTION_START_TICK_FIELD)?;
+    let end_tick = read_optional_u64_in(object, owner, SELECTION_END_TICK_FIELD)?;
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && start >= end
     {
-        return Err(Fault::invalid_param_msg(format!(
-            "`{SELECTION_START_TICK_FIELD}` ({start}) must be less than `{SELECTION_END_TICK_FIELD}` ({end})"
-        )));
+        let start_path = format!("{owner}.{SELECTION_START_TICK_FIELD}");
+        let end_path = format!("{owner}.{SELECTION_END_TICK_FIELD}");
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{start_path}` ({start}) must be less than `{end_path}` ({end})"),
+            "reason": "invalidSelectionRange",
+            "field": start_path,
+            "path": start_path,
+            "stateChanged": false,
+        ));
     }
     Ok(NoteSelectionFilter {
         note_ids,
@@ -4755,6 +4767,13 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "placementId",
                             "batchField",
                             "affectedIdCount",
+                            "lane",
+                            "min",
+                            "max",
+                            "currentValue",
+                            "requestedDelta",
+                            "paramName",
+                            "deviceId",
                         ]
                     } else {
                         &[
@@ -4775,6 +4794,13 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "affectedIdsSample",
                             "affectedIdsTruncated",
                             "omittedAffectedIdCount",
+                            "lane",
+                            "min",
+                            "max",
+                            "currentValue",
+                            "requestedDelta",
+                            "paramName",
+                            "deviceId",
                         ]
                     };
                     for key in keys {
@@ -4922,7 +4948,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, TRANSPOSE_CLIP_KIND)?,
             })
         }
         SHIFT_CLIP_KIND => {
@@ -4950,7 +4976,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 } else {
                     0
                 },
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, SHIFT_CLIP_KIND)?,
             })
         }
         SCALE_SNAP_CLIP_KIND => {
@@ -4965,7 +4991,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 scale: parse_scale_or_mode(object, "scale", "mode")?,
                 tie_policy: parse_tie_policy(object)?,
                 duplicate_policy: parse_duplicate_policy(object)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, SCALE_SNAP_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5001,7 +5027,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 to_mode,
                 tie_policy: parse_tie_policy(object)?,
                 duplicate_policy: parse_duplicate_policy(object)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, MODE_TRANSFORM_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5012,11 +5038,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 QUANTIZE_CLIP_KIND,
                 "unknownQuantizeClipField",
             )?;
-            let grid_ticks = read_u64(object, QUANTIZE_CLIP_GRID_FIELD)?;
+            let grid_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_GRID_FIELD}");
+            let grid_ticks = read_u64_in(object, QUANTIZE_CLIP_KIND, QUANTIZE_CLIP_GRID_FIELD)?;
             if grid_ticks == 0 {
                 return Err(
-                    fault_json!(invalid_param, format!("`{QUANTIZE_CLIP_GRID_FIELD}` 必须非零 (0 网格不是网格)"), "reason": "quantizeGridMustBeNonZero",
-                        "field": QUANTIZE_CLIP_GRID_FIELD,),
+                    fault_json!(invalid_param, format!("`{grid_path}` 必须非零 (0 网格不是网格)"), "reason": "quantizeGridMustBeNonZero",
+                        "field": grid_path,
+                        "path": grid_path,
+                        "stateChanged": false,),
                 );
             }
             // ISS-MXT9SMEG-C4046A: cap gridTicks at MAX_TIMELINE_TICK so extreme values fail loudly instead of snapping everything to tick 0.
@@ -5024,37 +5053,53 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 return Err(fault_json!(
                     out_of_range,
                     format!(
-                        "`{QUANTIZE_CLIP_GRID_FIELD}` 越界: {grid_ticks} 超过时间轴上限 {}",
+                        "`{grid_path}` 越界: {grid_ticks} 超过时间轴上限 {}",
                         yeban_model::project::MAX_TIMELINE_TICK
                     ),
                     "reason": "quantizeGridOutOfRange",
-                    "field": QUANTIZE_CLIP_GRID_FIELD,
+                    "field": grid_path,
+                    "path": grid_path,
                     "value": grid_ticks,
                     "min": 1,
                     "max": yeban_model::project::MAX_TIMELINE_TICK,
+                    "stateChanged": false,
                 ));
             }
-            let strength = match read_optional_u64(object, QUANTIZE_CLIP_STRENGTH_FIELD)? {
+            let strength_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_STRENGTH_FIELD}");
+            let strength = match read_optional_u64_in(
+                object,
+                QUANTIZE_CLIP_KIND,
+                QUANTIZE_CLIP_STRENGTH_FIELD,
+            )? {
                 None => 1000u16,
                 Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
                 Some(value) => {
                     return Err(
-                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_STRENGTH_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_STRENGTH_FIELD,
+                        fault_json!(out_of_range, format!("`{strength_path}` 越界: {value} 不在 0..=1000"), "field": strength_path,
+                            "path": strength_path,
                             "value": value,
                             "min": 0,
-                            "max": 1000,),
+                            "max": 1000,
+                            "stateChanged": false,),
                     );
                 }
             };
-            let swing = match read_optional_u64(object, QUANTIZE_CLIP_SWING_FIELD)? {
+            let swing_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_SWING_FIELD}");
+            let swing = match read_optional_u64_in(
+                object,
+                QUANTIZE_CLIP_KIND,
+                QUANTIZE_CLIP_SWING_FIELD,
+            )? {
                 None => 0u16,
                 Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(0),
                 Some(value) => {
                     return Err(
-                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_SWING_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_SWING_FIELD,
+                        fault_json!(out_of_range, format!("`{swing_path}` 越界: {value} 不在 0..=1000"), "field": swing_path,
+                            "path": swing_path,
                             "value": value,
                             "min": 0,
-                            "max": 1000,),
+                            "max": 1000,
+                            "stateChanged": false,),
                     );
                 }
             };
@@ -5062,7 +5107,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 grid_ticks,
                 strength_permille: strength,
                 swing_permille: swing,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, QUANTIZE_CLIP_KIND)?,
             })
         }
         INVERT_CLIP_KIND => {
@@ -5072,23 +5117,24 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 INVERT_CLIP_KIND,
                 "unknownInvertClipField",
             )?;
-            let axis_pitch = match read_optional_u64(object, INVERT_CLIP_AXIS_FIELD)? {
-                None => None,
-                Some(value) if value <= u64::from(MIDI_PITCH_MAX) => {
-                    Some(u8::try_from(value).unwrap_or(MIDI_PITCH_MAX))
-                }
-                Some(value) => {
-                    return Err(fault_json!(out_of_range, format!(
+            let axis_pitch =
+                match read_optional_u64_in(object, INVERT_CLIP_KIND, INVERT_CLIP_AXIS_FIELD)? {
+                    None => None,
+                    Some(value) if value <= u64::from(MIDI_PITCH_MAX) => {
+                        Some(u8::try_from(value).unwrap_or(MIDI_PITCH_MAX))
+                    }
+                    Some(value) => {
+                        return Err(fault_json!(out_of_range, format!(
                             "`{INVERT_CLIP_AXIS_FIELD}` 越界: {value} 不在 0..={MIDI_PITCH_MAX}"
                         ), "field": INVERT_CLIP_AXIS_FIELD,
                             "value": value,
                             "min": 0,
                             "max": MIDI_PITCH_MAX,));
-                }
-            };
+                    }
+                };
             Ok(NoteOp::InvertClip {
                 axis_pitch,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, INVERT_CLIP_KIND)?,
             })
         }
         RETROGRADE_CLIP_KIND => {
@@ -5099,7 +5145,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "unknownRetrogradeClipField",
             )?;
             Ok(NoteOp::RetrogradeClip {
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, RETROGRADE_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5165,30 +5211,35 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             };
             let ar_alpha_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_AR_ALPHA_FIELD,
                 0,
                 humanize::MAX_AR_ALPHA_PERMILLE,
             )?;
             let hmm_stay_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_HMM_STAY_FIELD,
                 0,
                 humanize::MAX_HMM_STAY_PERMILLE,
             )?;
             let hurst_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_HURST_FIELD,
                 humanize::MIN_HURST_PERMILLE,
                 humanize::MAX_HURST_PERMILLE,
             )?;
             let fgn_weight_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_FGN_WEIGHT_FIELD,
                 0,
                 humanize::MAX_FGN_WEIGHT_PERMILLE,
             )?;
             let time_jitter_ticks =
-                read_optional_u64(object, HUMANIZE_CLIP_TIME_FIELD)?.unwrap_or(0);
+                read_optional_u64_in(object, HUMANIZE_CLIP_KIND, HUMANIZE_CLIP_TIME_FIELD)?
+                    .unwrap_or(0);
             // ISS-MY6BUAJQ-C18AE3: reject timeJitterTicks beyond model MICRO_TIMING_MAX_ABS (240) instead of silent clamping.
             let max_time_jitter = u64::try_from(MICRO_TIMING_MAX_ABS).unwrap_or(240);
             if time_jitter_ticks > max_time_jitter {
@@ -5201,8 +5252,10 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     "max": max_time_jitter,
                 ));
             }
-            let timing_std_ticks = read_optional_u64(object, HUMANIZE_CLIP_TIMING_STD_FIELD)?;
-            let velocity_std = read_optional_u64(object, HUMANIZE_CLIP_VELOCITY_STD_FIELD)?;
+            let timing_std_ticks =
+                read_optional_u64_in(object, HUMANIZE_CLIP_KIND, HUMANIZE_CLIP_TIMING_STD_FIELD)?;
+            let velocity_std =
+                read_optional_u64_in(object, HUMANIZE_CLIP_KIND, HUMANIZE_CLIP_VELOCITY_STD_FIELD)?;
             // ISS-MXT1U8G0-2848DD: reject structured-only params when model == "uniform".
             if matches!(model, HumanizeModel::Uniform)
                 && (timing_std_ticks.is_some()
@@ -5225,6 +5278,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 time_jitter_ticks,
                 velocity_jitter: read_optional_u16_bounded(
                     object,
+                    HUMANIZE_CLIP_KIND,
                     HUMANIZE_CLIP_VELOCITY_FIELD,
                     0,
                     u16::from(MIDI_VELOCITY_MAX),
@@ -5237,7 +5291,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 hmm_stay_permille,
                 hurst_permille,
                 fgn_weight_permille,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, HUMANIZE_CLIP_KIND)?,
             })
         }
         VELOCITY_SHAPE_CLIP_KIND => {
@@ -5249,7 +5303,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             let defaults = VelocityShapeParams::default();
             let band = |field: &str, default: u8| -> Result<u8, Fault> {
-                match read_optional_u64(object, field)? {
+                match read_optional_u64_in(object, VELOCITY_SHAPE_CLIP_KIND, field)? {
                     None => Ok(default),
                     Some(value) if value <= u64::from(MIDI_VELOCITY_MAX) => {
                         Ok(u8::try_from(value).unwrap_or(MIDI_VELOCITY_MAX))
@@ -5262,21 +5316,28 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     ),
                 }
             };
-            let strength_permille =
-                match read_optional_u64(object, VELOCITY_SHAPE_CLIP_STRENGTH_FIELD)? {
-                    None => 1000u16,
-                    Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
-                    Some(value) => {
-                        return Err(fault_json!(out_of_range, format!(
+            let strength_permille = match read_optional_u64_in(
+                object,
+                VELOCITY_SHAPE_CLIP_KIND,
+                VELOCITY_SHAPE_CLIP_STRENGTH_FIELD,
+            )? {
+                None => 1000u16,
+                Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
+                Some(value) => {
+                    return Err(fault_json!(out_of_range, format!(
                                 "`{}` 越界: {value} 不在 0..=1000",
                                 VELOCITY_SHAPE_CLIP_STRENGTH_FIELD
                             ), "field": VELOCITY_SHAPE_CLIP_STRENGTH_FIELD,
                                 "value": value,
                                 "min": 0,
                                 "max": 1000,));
-                    }
-                };
-            let jitter = match read_optional_u64(object, VELOCITY_SHAPE_CLIP_JITTER_FIELD)? {
+                }
+            };
+            let jitter = match read_optional_u64_in(
+                object,
+                VELOCITY_SHAPE_CLIP_KIND,
+                VELOCITY_SHAPE_CLIP_JITTER_FIELD,
+            )? {
                 None => defaults.jitter,
                 Some(value) if value <= u64::from(yeban_model::clip_ops::MAX_SHAPE_JITTER) => {
                     u8::try_from(value).unwrap_or(yeban_model::clip_ops::MAX_SHAPE_JITTER)
@@ -5313,7 +5374,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 ghost_max: params.ghost_max,
                 strength_permille: params.strength_permille,
                 jitter: params.jitter,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, VELOCITY_SHAPE_CLIP_KIND)?,
             })
         }
         CHORD_STAGGER_CLIP_KIND => {
@@ -5343,7 +5404,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     ))
                 })?,
             };
-            let jitter_ticks = match read_optional_u64(object, CHORD_STAGGER_CLIP_JITTER_FIELD)? {
+            let jitter_ticks = match read_optional_u64_in(
+                object,
+                CHORD_STAGGER_CLIP_KIND,
+                CHORD_STAGGER_CLIP_JITTER_FIELD,
+            )? {
                 None => 0,
                 Some(value) if value <= MICRO_TIMING_MAX_ABS as u64 => value,
                 Some(value) => {
@@ -5401,8 +5466,10 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 reject_name_too_long(name, DUPLICATE_CLIP_NAME_FIELD, "clip name")?;
             }
             let track_id = read_optional_id(object, DUPLICATE_CLIP_TRACK_FIELD)?;
-            let start_tick = read_optional_u64(object, DUPLICATE_CLIP_START_FIELD)?;
-            let duration_ticks = read_optional_u64(object, DUPLICATE_CLIP_DURATION_FIELD)?;
+            let start_tick =
+                read_optional_u64_in(object, DUPLICATE_CLIP_KIND, DUPLICATE_CLIP_START_FIELD)?;
+            let duration_ticks =
+                read_optional_u64_in(object, DUPLICATE_CLIP_KIND, DUPLICATE_CLIP_DURATION_FIELD)?;
             if track_id.is_some() != start_tick.is_some() {
                 return Err(fault_json!(invalid_param, format!(
                         "`{DUPLICATE_CLIP_KIND}` 的摆放需要 `{DUPLICATE_CLIP_TRACK_FIELD}` 与 \
@@ -11571,7 +11638,7 @@ fn compile_set_param(
     if !value.is_finite() {
         return Err(fault_json!(invalid_param, format!(
             "`{SET_PARAM_KIND}` 的目标值不是有限数{context}"
-        ), "field": SET_PARAM_DELTA_FIELD,
+        ), "field": if delta { SET_PARAM_DELTA_FIELD } else { SET_PARAM_VALUE_FIELD },
             "reason": "paramValueOutOfRange",
             "currentValue": old_val,));
     }
@@ -11585,14 +11652,7 @@ fn compile_set_param(
                 .map(|(_, spec)| (spec.min, spec.max))
                 .or_else(|| builtin_instrument_param_range(name).map(|(min, max, _)| (min, max)))
         } else {
-            match target {
-                yeban_model::AutomationTarget::TrackPan { .. } => Some((-1.0, 1.0)),
-                yeban_model::AutomationTarget::TrackVolume { .. } => Some((
-                    f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
-                    f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
-                )),
-                _ => None,
-            }
+            track_level_param_range(target).map(|range| (range.min, range.max))
         };
         match range {
             Some((min, max)) if !(min..=max).contains(&f64::from(value)) => {
@@ -11667,15 +11727,10 @@ fn compile_set_param(
             requested_delta,
         });
     } else {
-        // TrackVolume / TrackPan: validate the effective value at compile
-        // time so a delta that leaves the range is collected with its
-        // opIndex and rejects the batch atomically, like device params.
-        validate_track_level_param(target, value).map_err(|_| {
-            fault_json!(invalid_param, format!(
-                "音轨级参数值 {value} 超出值域{context}"
-            ), "reason": "paramValueOutOfRange", "value": value,
-                "currentValue": old_val)
-        })?;
+        // TrackVolume / TrackPan: 绝对值越界响亮拒绝；delta 已在上面钳位。
+        // 拒绝时由统一 helper 披露 lane/min/max/received/currentValue，
+        // 恢复层才能生成与设备参数一致的修正模板。
+        validate_track_level_param(target, value, requested_delta, old_val)?;
         // T-FIX-2021034: track lanes echo through the same ParamEcho as
         // device params (value and delta modes alike), so a clamped
         // TrackVolume / TrackPan delta fills resolvedParams and warns
@@ -12906,9 +12961,62 @@ pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Va
         let NoteOp::DeleteRange {
             start_tick,
             end_tick,
-            track_ids: Some(ids),
+            track_ids,
         } = op
         else {
+            continue;
+        };
+        // T-FIX-2021323 (ISS-MYCDUB7T-6210B6): splitting a placement that
+        // carries a placement cue keeps the cue on the left segment only;
+        // the new right-segment placement has no cue (cue names/numbers are
+        // project-unique, so it cannot be copied verbatim, same rule as
+        // duplicateTrack). Disclose it instead of silently producing a
+        // cue-less placement that shows up unnamed in the cue sheet.
+        let selected: Vec<EntityId> = match track_ids {
+            None => project.tracks.keys().copied().collect(),
+            Some(ids) => ids.clone(),
+        };
+        for track_id in &selected {
+            let Some(track) = project.tracks.get(track_id) else {
+                continue;
+            };
+            for placement in track.clips.values() {
+                let p_start = placement.start_tick;
+                let p_end = p_start.saturating_add(placement.duration_ticks);
+                if !(p_start < *start_tick && p_end > *end_tick) {
+                    continue;
+                }
+                let Some(cue) = project.placement_cues.get(&placement.id) else {
+                    continue;
+                };
+                // Same deterministic identity compile_delete_range assigns
+                // the right segment (salt 0 unless that id already exists).
+                let seed = format!(
+                    "{}:{}:{}:{}:placement",
+                    track_id.to_canonical_string(),
+                    placement.id.to_canonical_string(),
+                    start_tick,
+                    end_tick
+                );
+                let candidate = deterministic_id(&format!("delete-range:{seed}:0"));
+                let mut warning = serde_json::json!({
+                    "code": "placementCueNotCopied",
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement.id.to_canonical_string(),
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "cueNotes": cue.notes,
+                    "cueStandby": cue.standby,
+                    "newPlacementStartTick": start_tick,
+                    "message": "deleteRange 切分带 placement cue 的摆放：cue 仅保留在左段（原摆放），右段新摆放没有 cue（cue 名称/编号在工程内唯一，不能原样复制）；如需给右段设 cue 请显式 setPlacementCue 并使用未占用的名称/编号",
+                });
+                if !collect_all_entity_ids(project).contains(&candidate) {
+                    warning["newPlacementId"] = Value::from(candidate.to_canonical_string());
+                }
+                warnings.push(warning);
+            }
+        }
+        let Some(ids) = track_ids else {
             continue;
         };
         if ids.len() >= project.tracks.len() {
@@ -17563,48 +17671,87 @@ fn create_requires_add_ops_fault(received: &str) -> Fault {
             },)
 }
 
-/// T-FIX-1392：建片段时随批写入的音轨级参数值域校验（与模型 `validate_param_value`
+/// 音轨级静态参数唯一值域定义（`setParam` 钳位、越界拒绝与建片段共用）。
+#[derive(Clone, Copy)]
+struct TrackLevelParamRange {
+    lane: &'static str,
+    min: f64,
+    max: f64,
+    unit: &'static str,
+}
+
+fn track_level_param_range(target: yeban_model::AutomationTarget) -> Option<TrackLevelParamRange> {
+    match target {
+        yeban_model::AutomationTarget::TrackVolume { .. } => Some(TrackLevelParamRange {
+            lane: "TrackVolume",
+            min: f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+            max: f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+            unit: " dB",
+        }),
+        yeban_model::AutomationTarget::TrackPan { .. } => Some(TrackLevelParamRange {
+            lane: "TrackPan",
+            min: -1.0,
+            max: 1.0,
+            unit: "",
+        }),
+        _ => None,
+    }
+}
+
+/// T-FIX-1392 / T-FIX-2020840：音轨级参数值域校验。detail 与 error.data
+/// 同设备参数口径披露 lane/min/max/received/currentValue；delta 拒绝时
+/// field 指向 `delta` 并附带 requestedDelta，供恢复层生成修正增量模板。
 fn validate_track_level_param(
     target: yeban_model::AutomationTarget,
     value: f32,
+    requested_delta: Option<f32>,
+    current_value: f32,
 ) -> Result<(), Fault> {
-    if !value.is_finite() {
-        return Err(
-            fault_json!(invalid_param, "音轨级参数值必须是有限浮点数", "reason": "nonFiniteParamValue"),
-        );
-    }
-    let (min, max, label) = match target {
-        yeban_model::AutomationTarget::TrackPan { .. } => (-1.0_f32, 1.0_f32, "TrackPan"),
-        yeban_model::AutomationTarget::TrackVolume { .. } => (
-            yeban_model::automation::NOMINAL_GAIN_MIN_DB,
-            yeban_model::automation::NOMINAL_GAIN_MAX_DB,
-            "TrackVolume",
-        ),
-        _ => {
-            return Err(fault_json!(
-                invalid_param,
-                format!("音轨级参数值 {value} 超出值域"),
-                "reason": "paramValueOutOfRange",
-                "value": value,
-            ));
-        }
+    let Some(range) = track_level_param_range(target) else {
+        return Err(fault_json!(invalid_param,
+            "音轨级参数缺少值域定义", "reason": "paramValueOutOfRange"));
     };
-    if (min..=max).contains(&value) {
-        Ok(())
+    let received = f64::from(value);
+    let field = if requested_delta.is_some() {
+        SET_PARAM_DELTA_FIELD
     } else {
-        // ISS-MYATKY6L-35DA7C: include field, min, max, and validRange in rejection receipt.
-        Err(fault_json!(
-            invalid_param,
-            format!("音轨级参数 `{label}` 值 {value} 超出值域 {min}..={max}"),
+        SET_PARAM_VALUE_FIELD
+    };
+    let arithmetic = requested_delta.map_or_else(String::new, |delta| {
+        format!("（当前值 {current_value} + delta {delta}）")
+    });
+    if !value.is_finite() || !(range.min..=range.max).contains(&received) {
+        let detail = if value.is_finite() {
+            format!(
+                "音轨级参数 `{}` 值 {received} 超出合法范围 {}..={}{}，实际收到 {received}{arithmetic}",
+                range.lane, range.min, range.max, range.unit
+            )
+        } else {
+            format!(
+                "音轨级参数 `{}` 的目标值不是有限数（合法范围 {}..={}{}）{arithmetic}",
+                range.lane, range.min, range.max, range.unit
+            )
+        };
+        let mut fault = fault_json!(invalid_param, detail,
             "reason": "paramValueOutOfRange",
-            "field": "value",
-            "target": label,
-            "value": value,
-            "min": min,
-            "max": max,
-            "validRange": [min, max],
-        ))
+            "field": field,
+            "lane": range.lane,
+            "min": range.min,
+            "max": range.max,
+            "received": received,
+            "value": received,
+            "currentValue": f64::from(current_value));
+        if let Some(delta) = requested_delta
+            && let Fault::Domain {
+                data: Some(Value::Object(data)),
+                ..
+            } = &mut fault
+        {
+            data.insert("requestedDelta".to_owned(), Value::from(f64::from(delta)));
+        }
+        return Err(fault);
     }
+    Ok(())
 }
 
 /// 与 [`compile`] 的分工：`compile` 改**已存在**的片段（每条 `NoteOp` 一条 `Op`），
@@ -17675,7 +17822,7 @@ pub fn compile_create(
                     .static_value(project)
                     .map_err(|error| from_model("static value read", &error))?;
                 let new_val = if *delta { old_val + *value } else { *value };
-                validate_track_level_param(target, new_val)?;
+                validate_track_level_param(target, new_val, delta.then_some(*value), old_val)?;
                 metadata_ops.push(Op::SetParam {
                     target,
                     old_val,
@@ -18364,12 +18511,13 @@ fn parse_placement_ids(
         .get(PLACEMENT_IDS_FIELD)
         .expect("调用方已确认 placementIds 在场");
     let Some(items) = raw_ids.as_array() else {
+        // T-FIX-2021086: 畸形值回显有界（与标量 placementId 同口径），
+        // 超长输入不得无界放大错误回执。
+        let echoed = bounded_value_echo(raw_ids);
         let message = if kind == PLACEMENT_KIND_REMOVE {
-            format!(
-                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组，实际收到 {raw_ids}"
-            )
+            format!("`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组，实际收到 {echoed}")
         } else {
-            locale.render(Msg::PlacementIdsNotArray, &[&raw_ids.to_string()])
+            locale.render(Msg::PlacementIdsNotArray, &[&echoed])
         };
         return Err(Fault::invalid_param(
             message,
@@ -18379,7 +18527,7 @@ fn parse_placement_ids(
                     "reason": "invalidPlacementIds",
                     "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
                     "placementKind": kind,
-                    "value": raw_ids,
+                    "value": bounded_echo_value(raw_ids),
                     "hint": "placementIds 写摆放 ULID 字符串数组；整批全部未执行",
                 }),
             ),
@@ -18432,7 +18580,8 @@ fn parse_placement_ids(
         let text = item.as_str().ok_or_else(|| {
             Fault::invalid_param(
                 format!(
-                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {item}"
+                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {}",
+                    bounded_value_echo(item)
                 ),
                 with_batch_counts(
                     kind,
@@ -18442,16 +18591,20 @@ fn parse_placement_ids(
                         "placementKind": kind,
                         "batchIndex": index,
                         "index": index,
-                        "value": item,
+                        "value": bounded_echo_value(item),
                         "hint": "placementIds 每项写已有摆放的 ULID 字符串；整批全部未执行",
                     }),
                 ),
             )
         })?;
         let placement_id = EntityId::from_str(text).map_err(|error| {
+            // T-FIX-2021086: 与标量 placementId 共用 bounded_echo 截断，
+            // message 与 data.placementId 均有界（下游 detail/nextStep
+            // 由此派生，一并有界）；短非法 id 文案不变。
+            let echoed = bounded_echo(text);
             Fault::invalid_param(
                 format!(
-                    "批量 {kind} 第 {index} 个 placementId `{text}` 不是合法 ULID: {error}；整批 {total} 条全部未{verb}"
+                    "批量 {kind} 第 {index} 个 placementId `{echoed}` 不是合法 ULID: {error}；整批 {total} 条全部未{verb}"
                 ),
                 with_batch_counts(
                     kind,
@@ -18461,7 +18614,7 @@ fn parse_placement_ids(
                         "placementKind": kind,
                         "batchIndex": index,
                         "index": index,
-                        "placementId": text,
+                        "placementId": echoed,
                         "affectedIdCount": total,
                         "hint": "用 `yeban_query_project` 核对 tracks[].clips 的实际 placementId；整批全部未执行",
                     }),
@@ -19357,29 +19510,51 @@ fn existing_placement(
 }
 
 /// 读一个**可选**的非负整数键（缺省 = `None`；负数、非整数、溢出都拒绝）。
+/// Placement call sites keep their `placement.*` path; clip-op callers use
+/// [`read_optional_u64_in`] so the error names the op they actually submitted.
 fn read_optional_u64(object: &Map<String, Value>, field: &str) -> Result<Option<u64>, Fault> {
+    read_optional_u64_in(object, PLACEMENT_FIELD, field)
+}
+
+/// [`read_optional_u64`] with an explicit enclosing owner path prefix.
+fn read_optional_u64_in(
+    object: &Map<String, Value>,
+    owner: &str,
+    field: &str,
+) -> Result<Option<u64>, Fault> {
     let value = some_or_return!(object.get(field), Ok(None));
     value.as_u64().map(Some).ok_or_else(|| {
-        Fault::invalid_param_msg(format!(
-            "`{PLACEMENT_FIELD}.{field}` 必须是非负整数, 实际收到 {value}"
-        ))
+        let path = format!("{owner}.{field}");
+        fault_json!(
+            invalid_param,
+            format!("`{path}` 必须是非负整数, 实际收到 {}", bounded_value_echo(value)),
+            "reason": "expectedNonNegativeInteger",
+            "field": path.clone(),
+            "path": path,
+            "value": bounded_echo_value(value),
+            "stateChanged": false,
+        )
     })
 }
 
 /// 读一个**可选**的千分比键（缺省 = `None`；非整数拒绝；越界用 `OutOfRange` +
 fn read_optional_u16_bounded(
     object: &Map<String, Value>,
+    owner: &str,
     field: &str,
     min: u16,
     max: u16,
 ) -> Result<Option<u16>, Fault> {
-    let value = some_or_return!(read_optional_u64(object, field)?, Ok(None));
+    let value = some_or_return!(read_optional_u64_in(object, owner, field)?, Ok(None));
     if value < u64::from(min) || value > u64::from(max) {
+        let path = format!("{owner}.{field}");
         return Err(
-            fault_json!(out_of_range, format!("`{field}` 越界: {value} 不在 {min}..={max}"), "field": field,
+            fault_json!(out_of_range, format!("`{path}` 越界: {value} 不在 {min}..={max}"), "field": path.clone(),
+                "path": path,
                 "value": value,
                 "min": min,
-                "max": max,),
+                "max": max,
+                "stateChanged": false,),
         );
     }
     Ok(Some(u16::try_from(value).unwrap_or(max)))
@@ -19494,11 +19669,27 @@ fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Res
 
 /// 读非负整数。
 fn read_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
-    let value = object
-        .get(field)
-        .ok_or_else(|| missing(field, "非负整数"))?;
+    read_u64_path(object, field, field)
+}
+
+/// [`read_u64`] with an explicit enclosing owner path prefix.
+fn read_u64_in(object: &Map<String, Value>, owner: &str, field: &str) -> Result<u64, Fault> {
+    let path = format!("{owner}.{field}");
+    read_u64_path(object, field, &path)
+}
+
+fn read_u64_path(object: &Map<String, Value>, field: &str, path: &str) -> Result<u64, Fault> {
+    let value = object.get(field).ok_or_else(|| {
+        fault_json!(invalid_param, format!("缺少 `{path}`（期望 非负整数）"), "reason": "missingField",
+            "field": path, "path": path, "stateChanged": false,)
+    })?;
     value.as_u64().ok_or_else(|| {
-        Fault::invalid_param_msg(format!("`{field}` 必须是非负整数, 实际收到 {value}"))
+        fault_json!(invalid_param,
+            format!("`{path}` 必须是非负整数, 实际收到 {}", bounded_value_echo(value)),
+            "reason": "expectedNonNegativeInteger",
+            "field": path, "path": path,
+            "value": bounded_echo_value(value),
+            "stateChanged": false,)
     })
 }
 
@@ -21126,7 +21317,9 @@ mod name_guard_tests {
 
 #[cfg(test)]
 mod batch_ids_limit_tests {
-    use super::{MAX_BATCH_IDS, parse_ops, resolve_batch_move};
+    use super::{
+        MAX_BATCH_IDS, parse_ops, parse_placement_ids, require_placement_id, resolve_batch_move,
+    };
     use crate::domain::error::Fault;
     use serde_json::json;
     use yeban_model::{EntityId, YebanProjectV1};
@@ -21187,6 +21380,91 @@ mod batch_ids_limit_tests {
             format!("{fault:?}").contains("batchTooLarge"),
             "批量 move 拒绝必须点名 batchTooLarge: {fault:?}"
         );
+    }
+
+    /// ISS-MYC0704N-55ECA5：批量 remove 的非法 `placementIds` 元素超长时
+    /// 错误回执不得无界回显原值（曾 50k 输入 → 252KB 响应、原值出现
+    /// 5 次）；须与标量 `placementId` 同口径有界截断，拒绝语义不变。
+    #[test]
+    fn batch_placement_ids_overlong_element_echo_is_bounded() {
+        let overlong = "Y".repeat(50_000);
+        let object = json!({ "kind": "remove", "placementIds": [overlong] });
+        let fault = parse_placement_ids(
+            object.as_object().expect("object"),
+            crate::locale::Locale::default(),
+            "remove",
+        )
+        .expect_err("超长非法 placementIds 元素必须拒绝");
+        let Fault::Domain { message, data, .. } = &fault else {
+            panic!("必须是领域失败: {fault:?}");
+        };
+        let data = data.as_ref().expect("错误必须带 data");
+        assert_eq!(data["reason"], json!("invalidPlacementId"));
+        assert_eq!(data["stateChanged"], json!(false));
+        // 完整原值不得出现在 message / data 任一处；总长度须披露。
+        let rendered = format!("{message}{data}");
+        assert!(
+            !rendered.contains(&overlong),
+            "完整超长原值不得回显 (message {} 字符)",
+            message.chars().count()
+        );
+        assert!(
+            message.contains("50000 chars total"),
+            "message 必须披露总长度: {message}"
+        );
+        assert!(
+            message.chars().count() < 400,
+            "message 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        let echoed = data["placementId"].as_str().expect("placementId 是字符串");
+        assert!(
+            echoed.chars().count() < 100 && echoed.contains("50000 chars total"),
+            "data.placementId 必须有界截断: {echoed}"
+        );
+        assert!(
+            data.to_string().chars().count() < 1000,
+            "data 整体必须有界, 实际 {} 字符",
+            data.to_string().chars().count()
+        );
+        // 标量 placementId 同输入同口径：有界且披露总长度。
+        let scalar = json!({ "placementId": overlong });
+        let scalar_fault = require_placement_id(scalar.as_object().expect("object"), "remove")
+            .expect_err("超长非法标量 placementId 必须拒绝");
+        let Fault::Domain {
+            message: scalar_message,
+            ..
+        } = &scalar_fault
+        else {
+            panic!("必须是领域失败: {scalar_fault:?}");
+        };
+        assert!(!scalar_message.contains(&overlong));
+        assert!(scalar_message.contains("50000 chars total"));
+        assert!(scalar_message.chars().count() < 400);
+        // 同函数兄弟回显点：placementIds 非数组（超长字符串）与
+        // 元素非字符串（超长嵌套值）同样有界。
+        for bad in [
+            json!({ "kind": "remove", "placementIds": overlong }),
+            json!({ "kind": "remove", "placementIds": [[overlong]] }),
+        ] {
+            let fault = parse_placement_ids(
+                bad.as_object().expect("object"),
+                crate::locale::Locale::default(),
+                "remove",
+            )
+            .expect_err("畸形 placementIds 必须拒绝");
+            let rendered = format!("{fault:?}");
+            assert!(
+                !rendered.contains(&overlong),
+                "兄弟回显点不得回显完整原值 ({} 字符)",
+                rendered.chars().count()
+            );
+            assert!(
+                rendered.chars().count() < 2000,
+                "兄弟回显点必须有界, 实际 {} 字符",
+                rendered.chars().count()
+            );
+        }
     }
 
     /// ISS-MY9VVMPH-EF2034：5 个多选 op 的 unknown-field 错误，

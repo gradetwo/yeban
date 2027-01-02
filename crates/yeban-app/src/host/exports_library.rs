@@ -3345,6 +3345,48 @@ pub(super) fn preset_list_hook() -> Option<PresetListHook> {
     lock_recovering(&PRESET_LIST_HOOK).clone()
 }
 
+/// 原生预设库空态理由（T-FIX-2021405）：有条目但搜索无匹配时点名关键词
+/// 与总数并引导清空，**不得**误报采样库未安装；真空库才按未安装与
+/// 用户库为空区分。口径与左栏浏览器 [`crate::bridge::sidebar_no_match_reason`] 一致。
+#[must_use]
+pub fn preset_library_empty_reason(query: &str, total: usize, sample_missing: bool) -> String {
+    let query = query.trim();
+    if total > 0 && !query.is_empty() {
+        crate::bridge::sidebar_no_match_reason(query, total)
+    } else if sample_missing {
+        "采样库未安装；下载后工厂乐器预制会出现在这里。".to_owned()
+    } else {
+        "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。".to_owned()
+    }
+}
+
+/// 预设库搜索过滤（T-FIX-2021405）：空查询恢复全量，非空按
+/// 名称、乐器、详情、类型与 id 大小写不敏感子串匹配。
+#[must_use]
+pub fn filter_preset_rows(
+    rows: &[crate::ui::PresetRowData],
+    query: &str,
+) -> Vec<crate::ui::PresetRowData> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return rows.to_vec();
+    }
+    rows.iter()
+        .filter(|row| {
+            [
+                row.name.as_str(),
+                row.instrument.as_str(),
+                row.detail.as_str(),
+                row.kind.as_str(),
+                row.id.as_str(),
+            ]
+            .iter()
+            .any(|field| field.to_lowercase().contains(&needle))
+        })
+        .cloned()
+        .collect()
+}
+
 /// **原生预设库的 GUI 接线（T-FIX-77）**。
 #[cfg(feature = "in-process-mcp")]
 pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
@@ -3490,31 +3532,16 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ))
     }
 
-    fn filter_rows(
-        rows: &[crate::ui::PresetRowData],
+    fn publish_rows(
+        ui: &MainWindow,
+        rows: Vec<crate::ui::PresetRowData>,
+        total: usize,
         query: &str,
-    ) -> Vec<crate::ui::PresetRowData> {
-        let needle = query.trim().to_lowercase();
-        if needle.is_empty() {
-            return rows.to_vec();
-        }
-        rows.iter()
-            .filter(|row| {
-                [
-                    row.name.as_str(),
-                    row.instrument.as_str(),
-                    row.detail.as_str(),
-                    row.kind.as_str(),
-                    row.id.as_str(),
-                ]
-                .iter()
-                .any(|field| field.to_lowercase().contains(&needle))
-            })
-            .cloned()
-            .collect()
-    }
-
-    fn publish_rows(ui: &MainWindow, rows: Vec<crate::ui::PresetRowData>) {
+    ) {
+        ui.set_preset_empty_reason(
+            preset_library_empty_reason(query, total, ui.get_preset_sample_library_missing())
+                .into(),
+        );
         if !update_model_in_place(&ui.get_preset_rows(), &rows, |c, v| c == v, Clone::clone) {
             ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
         }
@@ -3604,7 +3631,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
                                 .clone();
-                            publish_rows(&ui, filter_rows(&rows, &query));
+                            publish_rows(
+                                &ui,
+                                filter_preset_rows(&rows, &query),
+                                rows.len(),
+                                &query,
+                            );
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
@@ -3613,6 +3645,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
                                 .clear();
+                            ui.set_preset_empty_reason("".into());
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
@@ -3679,7 +3712,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let ui = upgrade_ui!(weak);
             *search_query.lock().unwrap_or_else(|e| e.into_inner()) = query.to_string();
             let rows = all_rows.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            publish_rows(&ui, filter_rows(&rows, query.as_str()));
+            publish_rows(
+                &ui,
+                filter_preset_rows(&rows, query.as_str()),
+                rows.len(),
+                query.as_str(),
+            );
         });
     }
 
@@ -3940,7 +3978,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             ui.set_preset_sample_library_message(message.into());
                             *all_rows_bg.lock().unwrap_or_else(|e| e.into_inner()) = rows.clone();
                             let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                            publish_rows(&ui, filter_rows(&rows, &query));
+                            publish_rows(
+                                &ui,
+                                filter_preset_rows(&rows, &query),
+                                rows.len(),
+                                &query,
+                            );
                         }
                         let mut saved_msg = format!(
                             "已另存「{}」到用户库{}",
@@ -7616,7 +7659,10 @@ pub fn wire_module_actions_with_shared(
                 {
                     default_target.clone()
                 } else {
-                    std::path::PathBuf::from(trimmed)
+                    // T-FIX-2021409：手改路径原样使用，不得 trim——修剪会把
+                    // 尾随空格文件名静默改名并绕过文件名校验门；尾随点/空格
+                    // 由 prepare_export_target 在落盘前响亮拒绝。
+                    std::path::PathBuf::from(path_text.as_str())
                 }
             };
             let (sample_rate, bit_depth, seconds, channels) =
@@ -7746,7 +7792,36 @@ pub fn wire_module_actions_with_shared(
             };
             // 后缀与容器必须一致（T-FIX-2016691）：无后缀才由所选容器补后缀，已给后缀一律不改名，
             // 不一致就在这里响亮拒绝，绝不把一种容器的字节写进另一种后缀的文件。
-            let target = ensure_export_extension(target, wav_options.container);
+            let target = match crate::export_wav::prepare_export_target(
+                target,
+                wav_options.container,
+            ) {
+                Ok(target) => target,
+                Err(error) => {
+                    let lang = current_language();
+                    let reason = error.message_in(lang);
+                    let next = export_wav_failure_next(&error, lang);
+                    let receipt = module_receipt(
+                        "export-wav",
+                        &export_error_fields_with_next(
+                            "export-wav",
+                            error.code(),
+                            &reason,
+                            &next,
+                        ),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    disclose_export_wav_failure(
+                        &ui,
+                        Some(error.code()),
+                        &reason,
+                        &next,
+                        &next,
+                    );
+                    module_trace("export-wav", started, &receipt);
+                    return;
+                }
+            };
             if let Err(rejected) =
                 crate::export_wav::planned_export_container(&target, wav_options.container)
             {
@@ -7771,6 +7846,8 @@ pub fn wire_module_actions_with_shared(
             }
             // T-FIX-2019878 G：参数校验先于覆盖确认——采样率/位深组合非法时
             // 先报参数错误（带稳定错误码，D），不得先问覆盖。
+            // 文件名平台校验已由上面的 prepare_export_target 先于覆盖确认完成
+            // （T-FIX-2021407/2021409：非法名与尾随点/空格响亮拒绝且零残留）。
             let param_rejection = if wav_options.sample_rate != project.sample_rate().hz() {
                 Some(crate::export_wav::WavExportError::SampleRateMismatch {
                     requested: wav_options.sample_rate,
@@ -7922,6 +7999,7 @@ pub fn wire_module_actions_with_shared(
                     let (
                         receipt,
                         ok,
+                        cancelled,
                         clipping_warning,
                         success_line,
                         disclosure,
@@ -8179,6 +8257,7 @@ pub fn wire_module_actions_with_shared(
                             (
                                 module_receipt("export-wav", &fields),
                                 true,
+                                false,
                                 warning,
                                 Some(success_line),
                                 disclosure,
@@ -8197,7 +8276,7 @@ pub fn wire_module_actions_with_shared(
                                     slot.measurement = ExportMeasurementLine::Cancelled;
                                     slot.result = ExportResultLine::Cancelled;
                                 });
-                            (receipt, true, String::new(), None, disclosure)
+                            (receipt, true, true, String::new(), None, disclosure)
                         }
                         Err(error) => {
                             let lang = current_language();
@@ -8228,11 +8307,18 @@ pub fn wire_module_actions_with_shared(
                                         next,
                                     };
                                 });
-                            (receipt, false, String::new(), None, disclosure)
+                            (receipt, false, false, String::new(), None, disclosure)
                         }
                     };
                     update_export_wav_disclosure(&ui, |slot| disclosure(slot));
                     ui.set_export_wav_has_output(has_output);
+                    if !ok {
+                        // T-FIX-2020895：失败终局同样不得让点击 Cancel 时写下的
+                        // 「正在取消导出…」toast 滞留到定时器过期。必须在回执
+                        // 落盘前收尾：dismiss-toast 会顺带清底栏回执文本，
+                        // 先清后写才不会抹掉刚落盘的失败回执。
+                        settle_wav_cancel_pending_toast(&ui);
+                    }
                     apply_module_receipt_with_clipping_warning(
                         &ui,
                         &receipt,
@@ -8241,6 +8327,18 @@ pub fn wire_module_actions_with_shared(
                     );
                     if let Some(line) = &success_line {
                         report_export_success(&ui, line);
+                    }
+                    if cancelled {
+                        // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
+                        // 换成已取消终局文案（与覆盖取消路径、对话框结果行
+                        // 同一句），不得停留在「正在取消导出…」等定时器过期。
+                        // 回执落盘（ok=true）已先 dismiss 旧错误 toast 并补显
+                        // 待补显槽，此处 notify 必落可见槽；取消提示若在待补显
+                        // 槽也被终局文案覆盖，不会再被回放。
+                        report_export_success(
+                            &ui,
+                            &crate::tr!("WAV 导出已取消（未写入目标文件）"),
+                        );
                     }
                     module_trace("export-wav", started, &receipt);
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
@@ -11906,6 +12004,29 @@ pub(super) fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str
     }
 }
 
+/// 失败终局时收尾点击 Cancel 写下的「正在取消导出…」toast
+/// （T-FIX-2020895）：可见槽正是它 ⇒ dismiss 清槽（待补显的别的
+/// info 顺带补显）；它被错误挡下在待补显槽 ⇒ 清待补显，不回放过期
+/// 提示；槽里已是别的流程的提示 ⇒ 不动。调用方必须在回执落盘前
+/// 调用（dismiss-toast 会清底栏回执文本）。
+fn settle_wav_cancel_pending_toast(ui: &MainWindow) {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    // 取消提示按点击当刻语言写入，终局时语言可能已切换：九语变体都认。
+    let own: [&str; 9] =
+        [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu].map(wav_cancel_status_text);
+    match crate::toast::pending_outcome_toast(
+        ui.get_toast_message().as_str(),
+        ui.get_toast_pending_info().as_str(),
+        &own,
+    ) {
+        crate::toast::PendingOutcomeToast::ReplaceVisible => crate::toast::dismiss(ui),
+        crate::toast::PendingOutcomeToast::ClearPending => {
+            ui.set_toast_pending_info(slint::SharedString::default());
+        }
+        crate::toast::PendingOutcomeToast::Leave => {}
+    }
+}
+
 /// `T-FIX-2016583`（裁决 3688 F-04）：导出已结束、无任务可取消时的提示，按界面语言本地化。
 fn wav_cancel_finished_text(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -12096,5 +12217,57 @@ mod lock_recovering_tests {
         assert_eq!(*lock_recovering(&mutex), 42);
         *lock_recovering(&mutex) = 7;
         assert_eq!(*lock_recovering(&mutex), 7);
+    }
+}
+
+/// T-FIX-2021405：预设库搜索无匹配、真空库未安装、清空恢复三态。
+#[cfg(test)]
+mod preset_search_empty_tests {
+    use super::{filter_preset_rows, preset_library_empty_reason};
+
+    fn rows(count: usize) -> Vec<crate::ui::PresetRowData> {
+        (0..count)
+            .map(|index| crate::ui::PresetRowData {
+                id: format!("factory-{index}").into(),
+                name: format!("工厂预设 {index}").into(),
+                detail: "钢琴 · 0 个宏 · 0 条发送".into(),
+                kind: "factory".into(),
+                instrument: "钢琴".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn search_no_match_names_query_and_total_not_sample_library() {
+        let all = rows(7);
+        assert!(filter_preset_rows(&all, "zzzz不存在关键词").is_empty());
+        // 即使采样库同时未安装，有条目时的无匹配也只报搜索口径。
+        let reason = preset_library_empty_reason("zzzz不存在关键词", all.len(), true);
+        assert_eq!(
+            reason,
+            "没有匹配「zzzz不存在关键词」的条目（本类共 7 条；清空搜索框回到全部）"
+        );
+        assert!(!reason.contains("采样库未安装"));
+    }
+
+    #[test]
+    fn truly_empty_library_reports_sample_library_not_installed() {
+        assert!(filter_preset_rows(&[], "zzzz").is_empty());
+        assert_eq!(
+            preset_library_empty_reason("zzzz", 0, true),
+            "采样库未安装；下载后工厂乐器预制会出现在这里。"
+        );
+        assert_eq!(
+            preset_library_empty_reason("", 0, false),
+            "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。"
+        );
+    }
+
+    #[test]
+    fn clearing_search_restores_all_rows() {
+        let all = rows(7);
+        assert!(filter_preset_rows(&all, "zzzz不存在关键词").is_empty());
+        assert_eq!(filter_preset_rows(&all, "").len(), 7);
+        assert_eq!(filter_preset_rows(&all, "  ").len(), 7);
     }
 }

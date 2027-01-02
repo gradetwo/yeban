@@ -109,6 +109,16 @@ pub(super) fn map_import_error_for(format_label: &str, err: MidiImportError) -> 
             format!("{format_label} 文件为空: {detail}"),
             json!({ "next": next }),
         ),
+        MidiImportError::SectionTickOutOfRange { field, value, max } => Fault::out_of_range(
+            format!("{format_label} marker 派生段落 {field}={value} 超过时间轴上限 {max} tick"),
+            json!({
+                "reason": "sectionTickOutOfRange",
+                "field": field,
+                "value": value,
+                "max": max,
+                "next": next,
+            }),
+        ),
         MidiImportError::Refused(detail) => {
             Fault::conflict(format!("导入被拒绝: {detail}"), json!({ "next": next }))
         }

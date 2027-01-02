@@ -486,6 +486,37 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
             next_step_for_domain(call, &code, data, path.as_deref(), &accepted, domain),
         );
     }
+    // ISS-MYAQNLKO-E17155: an idempotencyKey conflict nextStep was an
+    // action-only shell (no tool/arguments), so it could not be
+    // followed literally. Fill in this call's tool and arguments with
+    // the conflicting key removed: replaying that template executes
+    // the requested operation as a new call; a caller that still
+    // wants idempotency protection adds a fresh key first.
+    if data.get("reason").and_then(Value::as_str) == Some("idempotencyKeyConflict")
+        && let Some(next) = data.get_mut("nextStep").and_then(Value::as_object_mut)
+        && (!next.contains_key("tool") || !next.contains_key("arguments"))
+    {
+        next.entry("tool".to_owned())
+            .or_insert_with(|| Value::from(call.tool.name));
+        if !next.contains_key("arguments") {
+            let mut arguments = call.arguments.clone();
+            arguments.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
+            next.insert("arguments".to_owned(), Value::Object(arguments));
+        }
+        let action = next
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if !action.contains("nextStep.arguments") {
+            next.insert(
+                "action".to_owned(),
+                Value::from(format!(
+                    "{action}（nextStep.arguments 已去掉冲突的旧 idempotencyKey，可原样执行；需要幂等保护时先换一个新的 idempotencyKey）"
+                )),
+            );
+        }
+    }
     normalize_error_data(data);
     value
 }
@@ -1240,6 +1271,28 @@ fn resolve_op_argument_field_path(
                 return Some(candidate);
             }
         }
+        // ISS-MYAQNLKO-E17155: batch errors name the bare leaf
+        // (`pitch`, `noteId`) while the value lives deeper in the op
+        // (`ops[1].note.pitch`) and sibling ops carry the same leaf,
+        // so the global unique-leaf search gives up and the illegal
+        // value was echoed back uncorrected. Search only the blamed
+        // op's subtree; a unique hit is the exact correction site.
+        if let Some(op) = template
+            .get("ops")
+            .and_then(Value::as_array)
+            .and_then(|ops| usize::try_from(index).ok().and_then(|i| ops.get(i)))
+        {
+            let leaf = normalized
+                .split(['.', '['])
+                .rfind(|part| !part.is_empty())
+                .unwrap_or(normalized)
+                .trim_end_matches(']');
+            let mut found = Vec::new();
+            find_argument_key_paths(op, leaf, &format!("ops[{index}]"), &mut found);
+            if found.len() == 1 {
+                return found.into_iter().next();
+            }
+        }
     }
     resolve_argument_field_path(template, field)
 }
@@ -1423,6 +1476,53 @@ fn sanitize_next_step_arguments(
                 .and_then(Value::as_str)
                 .or_else(|| first_backticked(detail));
             if let Some(field) = field {
+                // ISS-MYAR0XQG-04B791 / ISS-MYAQNLKO-E17155: some
+                // rejected fields have no safe guessed correction.
+                // A setParam lane names *which parameter* the value
+                // writes, so substituting the first allowed lane
+                // (TrackVolume) silently retargets the write; an
+                // illegal ULID identifies a required entity, so
+                // dropping it (or inventing one) breaks or retargets
+                // the op. Keep the field in place as a marked
+                // placeholder (`mark_placeholders` flags
+                // needsReplacement) and name the correct surface.
+                if matches!(
+                    reason,
+                    "unknownStaticLane" | "staticLaneNotApplicable" | "invalidUlid"
+                ) {
+                    let received = data
+                        .get("received")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if let Some(resolved) = resolve_op_argument_field_path(template, data, field)
+                        && set_argument_field(template, &resolved, json!("<replace>"))
+                    {
+                        return Some(match (reason, received) {
+                            ("staticLaneNotApplicable", "SendGain") => format!(
+                                "`setParam` 不接受 `SendGain`：发送增益走 `setRoutingGain` op（需 `edgeId`/`gainDb`）。模板把 `{resolved}` 换成占位符并标 needsReplacement；不要把原 value 改写到 TrackVolume/TrackPan/DeviceParam 后原样重放，那会写错参数"
+                            ),
+                            ("staticLaneNotApplicable", "Macro") => format!(
+                                "`setParam` 不接受 `Macro`：宏没有静态写入通路。模板把 `{resolved}` 换成占位符并标 needsReplacement；不要把原 value 改写到 TrackVolume/TrackPan/DeviceParam 后原样重放，那会写错参数"
+                            ),
+                            ("staticLaneNotApplicable", "MidiCc") => format!(
+                                "`setParam` 不接受 `MidiCc`：控制器自动化走 `yeban_edit_automation` 的 MidiCc 泳道。模板把 `{resolved}` 换成占位符并标 needsReplacement；不要把原 value 改写到 TrackVolume/TrackPan/DeviceParam 后原样重放，那会写错参数"
+                            ),
+                            ("invalidUlid", _) => format!(
+                                "`{resolved}` 不是合法 ULID 且是必填标识：模板保留该字段并换成占位符、标 needsReplacement，把占位符换成真实实体的 26 字符 ULID 后重试；不要删掉该字段（必填，删除会报 missingField），也不要原样重放非法值"
+                            ),
+                            _ => format!(
+                                "未知静态目标 `{received}`：`setParam` 的 lane 只能是 TrackVolume/TrackPan/DeviceParam。模板把 `{resolved}` 换成占位符并标 needsReplacement，确认要写的参数后填入对应 lane 再重试；不要把原 value 改写到其它 lane 后原样重放，那会写错参数"
+                            ),
+                        });
+                    }
+                    return None;
+                }
+                // Exact correction site inside the blamed batch op
+                // (bare leaf `pitch` -> `ops[1].note.pitch`); enum and
+                // clamp corrections below must land there, not on a
+                // sibling op carrying the same leaf.
+                let resolved_field = resolve_op_argument_field_path(template, data, field)
+                    .unwrap_or_else(|| field.to_owned());
                 // 枚举被拒：回填第一个合法候选（如 launchQuantization: Off）。
                 if let Some(value) = data
                     .get("accepted")
@@ -1452,9 +1552,9 @@ fn sanitize_next_step_arguments(
                                 "已将 `format` 替换为合法候选 {value} 并同步输出路径扩展名；按本模板重试"
                             ));
                         }
-                    } else if set_argument_field(template, field, value.clone()) {
+                    } else if set_argument_field(template, &resolved_field, value.clone()) {
                         return Some(format!(
-                            "已将 `{field}` 替换为合法候选 {value}；按本模板重试"
+                            "已将 `{resolved_field}` 替换为合法候选 {value}；按本模板重试"
                         ));
                     }
                 }
@@ -1507,6 +1607,24 @@ fn sanitize_next_step_arguments(
                     (None, Some(max)) => Some((None, Some(max))),
                     _ => range_from_detail(detail).map(|(min, max)| (Some(min), Some(max))),
                 };
+                // T-FIX-2020840: a rejected relative `delta` is bounded by
+                // the effective value (`currentValue + delta` within
+                // min..=max), not by clamping the delta itself. Compute
+                // the largest legal delta so the template stays replayable.
+                if reason == "paramValueOutOfRange"
+                    && data.get("field").and_then(Value::as_str) == Some("delta")
+                    && let Some(current) = data.get("currentValue").and_then(Value::as_f64)
+                    && let Some((Some(min), Some(max))) = range
+                    && let Some(requested) = argument_field_f64(template, &resolved_field)
+                {
+                    let applied = (current + requested).clamp(min, max);
+                    let corrected = f64::from((applied - current) as f32);
+                    if set_argument_field(template, &resolved_field, json!(corrected)) {
+                        return Some(format!(
+                            "已将 `{resolved_field}` 从越界增量修正为 {corrected}（当前值 {current}，结果 {applied}，合法值域 {min}..={max}）；按本模板重试"
+                        ));
+                    }
+                }
                 // ISS-MYBWK8KG-AE2649: an integer-only DeviceParam step
                 // (osc1_wave 0.5 in 0..=8) clamps to itself, so resolve
                 // to the nearest legal integer step; a clamp that leaves
@@ -1515,7 +1633,7 @@ fn sanitize_next_step_arguments(
                 // back to `needsReplacement` instead of claiming a fix
                 // that replays the same illegal value.
                 let clamped = range.and_then(|(min, max)| {
-                    let value = clamped_argument_value(template, field, min, max)?;
+                    let value = clamped_argument_value(template, &resolved_field, min, max)?;
                     let value = if data.get("integerOnly").and_then(Value::as_bool) == Some(true)
                         && let Some(number) = value.as_f64()
                     {
@@ -1528,7 +1646,7 @@ fn sanitize_next_step_arguments(
                     };
                     if reason == "deviceParamOutOfRange"
                         && value.as_f64().is_some()
-                        && value.as_f64() == argument_field_f64(template, field)
+                        && value.as_f64() == argument_field_f64(template, &resolved_field)
                     {
                         return None;
                     }
@@ -1538,7 +1656,7 @@ fn sanitize_next_step_arguments(
                     return None;
                 }
                 if let Some((min, max, value)) = clamped
-                    && set_argument_field(template, field, value.clone())
+                    && set_argument_field(template, &resolved_field, value.clone())
                 {
                     let range_text = match (min, max) {
                         (Some(min), Some(max)) if exclusive_min.is_some() => {
@@ -1550,7 +1668,7 @@ fn sanitize_next_step_arguments(
                         (None, None) => String::new(),
                     };
                     return Some(format!(
-                        "已将 `{field}` 从越界值修正为 {value}（{range_text}）；按本模板重试"
+                        "已将 `{resolved_field}` 从越界值修正为 {value}（{range_text}）；按本模板重试"
                     ));
                 }
                 // For other parameter rejections, only strip optional fields; never drop required keys.
@@ -2497,13 +2615,26 @@ fn next_step_for_domain_inner(
                 })
             }
         }
-        "INVALID_PARAMETER_RANGE" if !accepted.is_empty() && path.is_some() => with_hint_action(
-            next_step_with_arguments(
-                call.tool.name,
-                corrected_with_accepted(call, data, path, accepted[0].clone()),
-            ),
-            data,
-        ),
+        // ISS-MYAR0XQG-04B791: lane/ULID rejections carry allowed
+        // candidates, but substituting the first candidate retargets
+        // the write to a different parameter/entity; those go through
+        // the placeholder path in `sanitize_next_step_arguments`.
+        "INVALID_PARAMETER_RANGE"
+            if !accepted.is_empty()
+                && path.is_some()
+                && !matches!(
+                    data.get("reason").and_then(Value::as_str),
+                    Some("unknownStaticLane" | "staticLaneNotApplicable" | "invalidUlid")
+                ) =>
+        {
+            with_hint_action(
+                next_step_with_arguments(
+                    call.tool.name,
+                    corrected_with_accepted(call, data, path, accepted[0].clone()),
+                ),
+                data,
+            )
+        }
         _ => {
             let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
             let sanitized =
@@ -3085,6 +3216,211 @@ mod error_data_regression_tests {
                 .as_str()
                 .is_some_and(|action| action.contains("单独")),
             "{enriched}"
+        );
+    }
+
+    /// ISS-MYAR0XQG-04B791: a rejected setParam lane must never be
+    /// "repaired" by substituting TrackVolume (or any other lane)
+    /// while keeping the caller's value — literal replay then writes
+    /// a parameter nobody asked for. The template must keep the op
+    /// shape, mark the lane as a placeholder, and say so.
+    #[test]
+    fn set_param_rejected_lane_next_step_never_substitutes_track_volume() {
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        for (lane, reason, value) in [
+            ("SendGain", "staticLaneNotApplicable", json!(-6)),
+            ("Macro", "staticLaneNotApplicable", json!(0.5)),
+            ("DeviceBypass", "unknownStaticLane", json!(1)),
+        ] {
+            let arguments = json!({
+                "autoMerge": true,
+                "ops": [{"kind": "setParam", "lane": lane, "value": value}],
+            })
+            .as_object()
+            .cloned()
+            .unwrap();
+            let call = ToolCall { tool, arguments };
+            let value = json!({
+                "status": "error",
+                "error": {
+                    "code": "INVALID_PARAMETER_RANGE",
+                    "message": format!("setParam lane {lane} rejected"),
+                    "data": {
+                        "field": "lane",
+                        "reason": reason,
+                        "received": lane,
+                        "allowed": ["TrackVolume", "TrackPan", "DeviceParam"],
+                        "opIndex": 0,
+                    },
+                },
+            });
+            let enriched = enrich_tool_value(value, &call, &Domain::new());
+            let next = &enriched["error"]["data"]["nextStep"];
+            assert_eq!(next["tool"], json!("yeban_edit_notes"), "{enriched}");
+            assert_eq!(
+                next["arguments"]["ops"][0]["lane"],
+                json!("<replace>"),
+                "rejected lane {lane} must become a placeholder, not another lane: {enriched}"
+            );
+            assert_eq!(next["needsReplacement"], json!(true), "{enriched}");
+            assert_eq!(next["placeholders"], json!(["ops[0].lane"]), "{enriched}");
+        }
+    }
+
+    /// ISS-MYAQNLKO-E17155 (1): an illegal batch `delete.noteId`
+    /// (required ULID) must not be dropped as an "optional" field;
+    /// the template keeps `noteId` as a marked placeholder at its
+    /// batch position and preserves the sibling ops.
+    #[test]
+    fn batch_delete_invalid_note_id_next_step_keeps_required_placeholder() {
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        let arguments = json!({
+            "autoMerge": true,
+            "ops": [
+                {"kind": "add", "note": {"startTick": 1920, "pitch": 68, "durationTicks": 240}},
+                {"kind": "delete", "noteId": "NOTEXIST_12345"},
+                {"kind": "add", "note": {"startTick": 2160, "pitch": 70, "durationTicks": 240}},
+            ],
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let call = ToolCall { tool, arguments };
+        let value = json!({
+            "status": "error",
+            "error": {
+                "code": "INVALID_PARAMETER_RANGE",
+                "message": "`noteId` 不是合法 ULID: `NOTEXIST_12345` is not a valid 26-char Crockford Base32 ULID",
+                "data": {
+                    "field": "noteId",
+                    "reason": "invalidUlid",
+                    "expected": "26 字符 ULID 字符串",
+                    "opIndex": 1,
+                },
+            },
+        });
+        let enriched = enrich_tool_value(value, &call, &Domain::new());
+        let next = &enriched["error"]["data"]["nextStep"];
+        assert_eq!(next["tool"], json!("yeban_edit_notes"), "{enriched}");
+        assert_eq!(
+            next["arguments"]["ops"][1],
+            json!({"kind": "delete", "noteId": "<replace>"}),
+            "required noteId must stay as placeholder: {enriched}"
+        );
+        assert_eq!(
+            next["arguments"]["ops"][0]["note"]["pitch"],
+            json!(68),
+            "sibling ops preserved: {enriched}"
+        );
+        assert_eq!(next["needsReplacement"], json!(true), "{enriched}");
+        assert_eq!(next["placeholders"], json!(["ops[1].noteId"]), "{enriched}");
+        let action = next["action"].as_str().expect("action");
+        assert!(
+            !action.contains("optional") && !action.contains("default applies"),
+            "must not claim noteId is optional: {action}"
+        );
+    }
+
+    /// ISS-MYAQNLKO-E17155 (2): a batch OUT_OF_RANGE pitch must be
+    /// clamped at its exact batch position (`ops[1].note.pitch`),
+    /// not echoed back illegal with no placeholder guidance. The
+    /// sibling add op's pitch must stay untouched.
+    #[test]
+    fn batch_out_of_range_pitch_next_step_clamps_at_op_index() {
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        for (pitch, clamped) in [(999, 127), (-5, 0)] {
+            let arguments = json!({
+                "autoMerge": true,
+                "ops": [
+                    {"kind": "add", "note": {"startTick": 1920, "pitch": 68, "durationTicks": 240}},
+                    {"kind": "add", "note": {"startTick": 2160, "pitch": pitch, "durationTicks": 240}},
+                ],
+            })
+            .as_object()
+            .cloned()
+            .unwrap();
+            let call = ToolCall { tool, arguments };
+            let value = json!({
+                "status": "error",
+                "error": {
+                    "code": "OUT_OF_RANGE",
+                    "message": format!("pitch {pitch} out of range"),
+                    "data": {
+                        "field": "pitch",
+                        "path": "pitch",
+                        "reason": "pitchOutOfRange",
+                        "min": 0,
+                        "max": 127,
+                        "received": pitch,
+                        "opIndex": 1,
+                    },
+                },
+            });
+            let enriched = enrich_tool_value(value, &call, &Domain::new());
+            let next = &enriched["error"]["data"]["nextStep"];
+            assert_eq!(next["tool"], json!("yeban_edit_notes"), "{enriched}");
+            assert_eq!(
+                next["arguments"]["ops"][1]["note"]["pitch"],
+                json!(clamped),
+                "pitch {pitch} must clamp to {clamped} at ops[1]: {enriched}"
+            );
+            assert_eq!(
+                next["arguments"]["ops"][0]["note"]["pitch"],
+                json!(68),
+                "sibling pitch untouched: {enriched}"
+            );
+            assert_ne!(
+                next["needsReplacement"],
+                json!(true),
+                "clamped template is literal-executable: {enriched}"
+            );
+        }
+    }
+
+    /// ISS-MYAQNLKO-E17155 (3): an idempotencyKey CONFLICT nextStep
+    /// must carry the tool and literal-executable arguments (the
+    /// conflicting key removed), not an action-only shell.
+    #[test]
+    fn idempotency_conflict_next_step_carries_tool_and_arguments() {
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        let arguments = json!({
+            "autoMerge": true,
+            "idempotencyKey": "Kc",
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 65, "durationTicks": 240}}],
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let call = ToolCall { tool, arguments };
+        let value = json!({
+            "status": "error",
+            "error": {
+                "code": "CONFLICT",
+                "message": "idempotencyKey conflict",
+                "data": {
+                    "reason": "idempotencyKeyConflict",
+                    "tool": "yeban_edit_notes",
+                    "idempotencyKey": "Kc",
+                    "nextStep": {"action": "换新的 idempotencyKey 重新发起这次调用；不要复用旧 key 改参数"},
+                },
+            },
+        });
+        let enriched = enrich_tool_value(value, &call, &Domain::new());
+        let next = &enriched["error"]["data"]["nextStep"];
+        assert_eq!(next["tool"], json!("yeban_edit_notes"), "{enriched}");
+        assert_eq!(
+            next["arguments"]["ops"][0]["note"]["pitch"],
+            json!(65),
+            "{enriched}"
+        );
+        assert!(
+            next["arguments"].get("idempotencyKey").is_none(),
+            "conflicting key must not ride along: {enriched}"
+        );
+        assert_ne!(
+            next["needsReplacement"],
+            json!(true),
+            "keyless template is literal-executable: {enriched}"
         );
     }
 

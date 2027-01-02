@@ -5633,6 +5633,9 @@ msgstr "Unfreeze failed: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Track is not frozen yet: nothing to unfreeze, and the project is unchanged"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
 
@@ -7997,6 +8000,9 @@ msgstr "Deleting the selected tracks was rejected: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Deleted {} selected tracks (Ctrl+Z to undo)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Changed color for {} selected tracks (Ctrl+Z to undo)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Inserted meter at bar {}: {} (initial meter unchanged)"
 
@@ -8948,3 +8954,18 @@ msgstr "This track is already inside the nearest folder above"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "There is no folder track above this track"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the maximum 127; relative velocity differences were compressed"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the minimum 0; relative velocity differences were compressed"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Export rejected: the target file name `{}` is not valid ({}). Rename the file and retry — no bytes were written and no temporary file was left behind."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Rename the export file to a valid name and retry."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Group drag refused: track {} is frozen, clips on a frozen track cannot move (unfreeze the track first, kept in place)"

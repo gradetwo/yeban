@@ -10,6 +10,8 @@
 //!
 //! 本测试钉死：打开轨道右键菜单必须无条件选中右键目标轨，不得再以
 //! 行号相等为守卫；左右两份轨道头与键盘入口都汇入同一函数。
+//! T-FIX-2021372 起经 `track-context-select` 由宿主判定：多选集合内
+//! 右键保留整组选区只换主选，其余情形仍无条件单选目标轨。
 
 use std::fs;
 use std::path::PathBuf;
@@ -39,13 +41,23 @@ fn opening_track_context_menu_always_selects_target_track() {
     let arrangement = read("ui/arrangement.slint");
     let body = context_menu_body(&arrangement);
     assert!(
-        body.contains("root.select-track(track-id);"),
-        "打开右键菜单必须选中右键目标轨"
+        body.contains("root.track-context-select(track-index);"),
+        "打开右键菜单必须经 track-context-select 选中右键目标轨"
     );
     assert!(
         !body.contains("if root.selected-track-id != track-id"),
-        "不得以行号相等为守卫跳过 select-track：行号投影回退为 1 时首轨\
+        "不得以行号相等为守卫跳过选中：行号投影回退为 1 时首轨\
          右键将永不建立宿主 ULID 选中态，菜单动作被模型拒绝"
+    );
+    // 宿主侧：多选集合内保留选区，其余无条件单选（建立 ULID 选中态）。
+    let host = read("src/host/tracks_mixer.rs");
+    assert!(
+        host.contains("on_track_context_select"),
+        "track-context-select 处理器应在 tracks_mixer"
+    );
+    assert!(
+        host.contains("ui.invoke_track_select(index);"),
+        "集合外右键必须走普通单选建立宿主选中态"
     );
 }
 

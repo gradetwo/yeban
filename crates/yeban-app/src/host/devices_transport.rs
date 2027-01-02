@@ -9464,9 +9464,50 @@ fn marker_rename_submit_id(
     }
 }
 
+/// T-FIX-2020875：播放标记改名草稿的字符数超限判定（输入框变更校验与
+/// Ctrl+V 剪贴板预检共用）。按 Unicode 字符计，与模型/提交校验同口径。
+fn marker_rename_overlong_chars(text: &str) -> Option<usize> {
+    let count = text.chars().count();
+    (count > yeban_model::ops::MARKER_LABEL_MAX_CHARS).then_some(count)
+}
+
+fn marker_rename_clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+fn report_marker_rename_too_long(ui: &MainWindow, chars: usize) {
+    report_notice(
+        ui,
+        &crate::trf!(
+            "标记名称过长（{} 字符，上限 {}），未改名。",
+            chars,
+            yeban_model::ops::MARKER_LABEL_MAX_CHARS
+        ),
+        true,
+    );
+}
+
 #[cfg(test)]
 mod marker_naming_tests {
     use super::next_marker_label;
+
+    /// T-FIX-2020875：粘贴 4000/5000 字符草稿须被输入预检拦截，64 字符内
+    /// （含多字节中文按字符计数）放行，保证超长文本不进入 TextInput 崩溃路径。
+    #[test]
+    fn marker_rename_paste_4000_and_5000_chars_rejected_with_limit() {
+        for chars in [4000usize, 5000] {
+            let pasted = "M".repeat(chars);
+            assert_eq!(super::marker_rename_overlong_chars(&pasted), Some(chars));
+        }
+        let at_limit = "标记".repeat(32);
+        assert_eq!(
+            at_limit.chars().count(),
+            yeban_model::ops::MARKER_LABEL_MAX_CHARS
+        );
+        assert_eq!(super::marker_rename_overlong_chars(&at_limit), None);
+        let over = format!("{at_limit}标");
+        assert_eq!(super::marker_rename_overlong_chars(&over), Some(65));
+    }
 
     /// 加 3 颗、删其中 1 颗、再加 1 颗：现存 3 颗标签互不相同。
     #[test]
@@ -9814,6 +9855,36 @@ pub fn wire_marker_actions(
             *rename_lock.borrow_mut() = Some(target);
         }
     });
+    ui.on_marker_rename_validate({
+        let weak = ui.as_weak();
+        move |draft: slint::SharedString| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(chars) = marker_rename_overlong_chars(draft.as_str()) else {
+                return true;
+            };
+            report_marker_rename_too_long(&ui, chars);
+            false
+        }
+    });
+    ui.on_marker_rename_paste_check({
+        let weak = ui.as_weak();
+        move || -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(text) = marker_rename_clipboard_text() else {
+                // 非文本/不可读剪贴板：内置粘贴同样无可插入文本，不会进入超长路径。
+                return false;
+            };
+            let Some(chars) = marker_rename_overlong_chars(&text) else {
+                return false;
+            };
+            report_marker_rename_too_long(&ui, chars);
+            true
+        }
+    });
     ui.on_marker_rename({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
@@ -9864,17 +9935,8 @@ pub fn wire_marker_actions(
             }
             // T-FIX-2020635：超长/重名在提交前响亮拒绝并指明上限/冲突
             // tick（模型层同一校验兜底，见 validate_marker_label）。
-            let new_chars = new_label.chars().count();
-            if new_chars > yeban_model::ops::MARKER_LABEL_MAX_CHARS {
-                report_notice(
-                    &ui,
-                    &crate::trf!(
-                        "标记名称过长（{} 字符，上限 {}），未改名。",
-                        new_chars,
-                        yeban_model::ops::MARKER_LABEL_MAX_CHARS
-                    ),
-                    true,
-                );
+            if let Some(new_chars) = marker_rename_overlong_chars(&new_label) {
+                report_marker_rename_too_long(&ui, new_chars);
                 ui.invoke_focus_shortcut_layer();
                 return;
             }

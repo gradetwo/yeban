@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::midi::{
     MidiAuxEventKind, MidiFormat, ParsedMarker, ParsedMidi, ParsedNote, ParsedTrackName,
 };
-use yeban_model::project::{MAX_BPM, MIN_BPM};
+use yeban_model::project::{MAX_BPM, MAX_TIMELINE_TICK, MIN_BPM};
 use yeban_model::{
     AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, ClipContent,
     ClipPlacement, ClipPoolEntry, CurveType, EntityId, KeySignature, LoopConfig, MidiNote, Op,
@@ -449,6 +449,16 @@ pub enum MidiImportError {
     NoDestination(String),
     /// 文件里没有音符（拒绝空导入，⛔ 不静默提交一个空批次）。
     Empty(String),
+    /// marker 派生段落的起止 tick（换算到模型 PPQ 后）超出
+    /// [`MAX_TIMELINE_TICK`]，⛔ 不落一个越界段落。
+    SectionTickOutOfRange {
+        /// 越界字段（`section.start_tick` / `section.end_tick`）。
+        field: &'static str,
+        /// 换算后的模型 tick。
+        value: u64,
+        /// 允许的时间轴上限。
+        max: u64,
+    },
     /// 会话/权威拒绝提交。
     Refused(String),
 }
@@ -460,6 +470,12 @@ impl core::fmt::Display for MidiImportError {
             Self::Parse(reason) => write!(formatter, "解析 MIDI 失败: {reason}"),
             Self::NoDestination(reason) => write!(formatter, "没有可导入的目标: {reason}"),
             Self::Empty(reason) => write!(formatter, "文件里没有音符: {reason}"),
+            Self::SectionTickOutOfRange { field, value, max } => {
+                write!(
+                    formatter,
+                    "MIDI marker 派生段落超出时间轴上限: {field}={value} > max={max}"
+                )
+            }
             Self::Refused(reason) => write!(formatter, "工程拒绝导入: {reason}"),
         }
     }
@@ -474,6 +490,9 @@ impl MidiImportError {
             Self::Parse(_) => "确认文件是标准 .mid/.midi；如仍失败，请从源软件重新导出后再试",
             Self::NoDestination(_) => "先新建或选择一条可放置 MIDI 的音轨或片段，再重新导入",
             Self::Empty(_) => "换一个包含音符的 MIDI 文件后再试",
+            Self::SectionTickOutOfRange { .. } => {
+                "将 MIDI 的 marker 移到时间轴上限内（段落起止 tick 不超过 max）后重试"
+            }
             Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
     }
@@ -1584,9 +1603,9 @@ fn plan_sections(
     end_tick: u64,
     ppq: u16,
     existing: &BTreeMap<EntityId, SectionV3>,
-) -> (Vec<PlannedSection>, usize, Option<String>) {
+) -> Result<(Vec<PlannedSection>, usize, Option<String>), MidiImportError> {
     if markers.is_empty() {
-        return (Vec::new(), 0, None);
+        return Ok((Vec::new(), 0, None));
     }
     let mut sorted: Vec<&ParsedMarker> = markers.iter().collect();
     sorted.sort_by_key(|marker| marker.tick);
@@ -1655,11 +1674,25 @@ fn plan_sections(
                             section.name, section.start_tick, section.end_tick
                         ));
                     }
-                    None => sections.push(PlannedSection {
-                        name: name.clone(),
-                        start_tick: start,
-                        end_tick: end,
-                    }),
+                    None => {
+                        let (field, value) = if start > MAX_TIMELINE_TICK {
+                            ("section.start_tick", start)
+                        } else if end > MAX_TIMELINE_TICK {
+                            ("section.end_tick", end)
+                        } else {
+                            sections.push(PlannedSection {
+                                name: name.clone(),
+                                start_tick: start,
+                                end_tick: end,
+                            });
+                            continue;
+                        };
+                        return Err(MidiImportError::SectionTickOutOfRange {
+                            field,
+                            value,
+                            max: MAX_TIMELINE_TICK,
+                        });
+                    }
                 }
             }
             (Some(name), false) => {
@@ -1690,7 +1723,7 @@ fn plan_sections(
     } else {
         Some(format!("marker-not-representable: {}", details.join("; ")))
     };
-    (sections, dropped, reason)
+    Ok((sections, dropped, reason))
 }
 
 /// ⭐ ADR-0015 D2/D4：CC ⇒ 音轨自动化泳道（`Op::SetAutomationLane`）。
@@ -2713,7 +2746,7 @@ pub fn plan_midi_import(
         parsed.end_tick,
         parsed.ppq,
         &project.sections,
-    );
+    )?;
     for adoption in [
         &mut track_name,
         &mut tempo,
@@ -6485,6 +6518,72 @@ pub mod metadata_adoption_tests {
         assert!(
             plan.losses.aux_reasons[&MidiAuxEventKind::Marker].contains("zero-length"),
             "缩放塌陷也必须报零长度"
+        );
+    }
+
+    /// T-FIX-2020850: marker-derived sections share the timeline tick cap
+    /// with notes/tempo. An end exactly at `MAX_TIMELINE_TICK` is accepted;
+    /// raw over-cap and PPQ-scaling-over-cap markers must be rejected loudly
+    /// instead of emitting an out-of-cap `Op::SetSection`.
+    #[test]
+    fn marker_sections_obey_timeline_tick_cap_before_and_after_ppq_scaling() {
+        let project = yeban_model::samples::filled_project();
+        let mut project = project;
+        project.sections.clear();
+        let max = yeban_model::project::MAX_TIMELINE_TICK;
+
+        // Exactly at cap (960 PPQ: no scaling) is accepted and reaches the plan.
+        let mut parsed = two_notes(960);
+        parsed.markers = vec![marker(0, Some("Intro"))];
+        parsed.end_tick = max;
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("at cap");
+        assert_eq!(
+            section_rows(&plan),
+            vec![("Intro".to_owned(), 0, max)],
+            "section ending exactly at cap must stay accepted"
+        );
+
+        // Raw over-cap at 960 PPQ (no scaling).
+        let mut parsed = two_notes(960);
+        parsed.markers = vec![marker(0, Some("Intro"))];
+        parsed.end_tick = max + 1;
+        let err = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect_err("raw over-cap section must be rejected at plan time");
+        let message = err.to_string();
+        assert!(
+            message.contains("section.end_tick")
+                && message.contains(&(max + 1).to_string())
+                && message.contains(&max.to_string()),
+            "raw over-cap error must name field/value/max: {message}"
+        );
+
+        // PPQ 480 doubles model ticks: 100_000_000 file ticks -> 200_000_000.
+        let mut parsed = two_notes(480);
+        parsed.markers = vec![marker(0, Some("Intro"))];
+        parsed.end_tick = max;
+        let err = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect_err("scaled over-cap section must be rejected at plan time");
+        let message = err.to_string();
+        assert!(
+            message.contains("section.end_tick")
+                && message.contains(&(max.saturating_mul(2)).to_string())
+                && message.contains(&max.to_string()),
+            "scaled over-cap error must name scaled value/max: {message}"
+        );
+
+        // Just over cap after scaling: 50_000_001 file ticks -> 100_000_002.
+        let mut parsed = two_notes(480);
+        parsed.markers = vec![marker(0, Some("Intro"))];
+        parsed.end_tick = 50_000_001;
+        let err = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect_err("scaled-over-by-two section must be rejected at plan time");
+        let message = err.to_string();
+        assert!(
+            message.contains("section.end_tick")
+                && message.contains("100000002")
+                && message.contains(&max.to_string()),
+            "scaled over-by-two error must name scaled value/max: {message}"
         );
     }
 

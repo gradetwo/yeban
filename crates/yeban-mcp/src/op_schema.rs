@@ -768,7 +768,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "quantizeClip",
-                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；摇摆为 0 时已在格上的音符不动，摇摆非零时奇数线上的音符随线后移；微时值按强度同比拉回（`strengthPermille` 1000 清空微时值），一步撤销）",
+                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 按 GUI 量化摇摆口径移动奇数格线：0 = 平直，500 = 奇数格线后移 25% 网格（gridTicks*swingPermille/2000 = gridTicks/4，如 240→300），250 = +12.5%、1000 = +50%；⛔ 与 generate_drum_pattern / propose_section 的 swingPermille 同名异义：鼓机/段落口径 500 = 平直、范围 500..=1000；摇摆为 0 时已在格上的音符不动，摇摆非零时奇数线上的音符随线后移；微时值按强度同比拉回（`strengthPermille` 1000 清空微时值）；支持 `noteIds` / `startTick` / `endTick` 选区；一步撤销）",
                 &["kind", "gridTicks"],
                 with_selection_filter(json!({
                     "kind": kind("quantizeClip"),
@@ -787,7 +787,7 @@ pub fn ops_items() -> Value {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 1000,
-                        "description": "摇摆（‰）；缺省 0 = 直拍；奇数格线后移 gridTicks*swingPermille/2000（与 GUI 量化摇摆同口径，⛔ 鼓机摇摆的 500 = 直拍）；越界响亮拒绝",
+                        "description": "摇摆（‰，0..=1000）；缺省 0 = 平直/不摆动；500 = 奇数格线后移 25% 网格（gridTicks*swingPermille/2000 = gridTicks/4，如 240→300）；250 = +12.5%、1000 = +50%；与 GUI 量化摇摆同口径；⛔ 与 generate_drum_pattern / propose_section 的 swingPermille 同名异义（鼓机/段落口径 500 = 平直、范围 500..=1000）；越界响亮拒绝",
                     },
                 })),
                 true,

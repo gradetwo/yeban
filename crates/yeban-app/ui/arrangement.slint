@@ -271,6 +271,7 @@ export component ArrangementViewport inherits Rectangle {
     callback track-select(int);
     callback track-select-toggle(int);
     callback track-select-range(int);
+    callback track-context-select(int);
     callback batch-selected-tracks-mute();
     callback batch-selected-tracks-solo();
     callback batch-selected-tracks-delete();
@@ -405,9 +406,12 @@ export component ArrangementViewport inherits Rectangle {
         // T-FIX-2021343：无条件选中右键目标轨。菜单动作（新建文件夹轨等）
         // 按宿主 selected-track-id（ULID）执行，而此处 selected-track-id
         // 只是 1-based 行号投影：重开无音符工程时宿主 ULID 为空、投影却
-        // 回退为 1，首轨右键会因行号相等跳过 select-track，菜单动作随即
-        // 被模型拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
-        root.select-track(track-id);
+        // 回退为 1，首轨右键会因行号相等跳过选中，菜单动作随即被模型
+        // 拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
+        // T-FIX-2021372：经 track-context-select 由宿主判定——右键落在
+        // 多选集合内时保留整组选区、只换主选轨，不得静默清选区使批量
+        // 栏消失、批量动作只作用单轨；其余情形仍无条件单选目标轨。
+        root.track-context-select(track-index);
         root.track-context-track-id = track-id;
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
@@ -2256,17 +2260,22 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        if event.modifiers.shift {
-                                            root.track-select-range(idx);
-                                        } else if event.modifiers.control || event.modifiers.meta {
-                                            root.track-select-toggle(idx);
-                                        } else {
-                                            root.track-select(idx);
-                                        }
-                                        if self.mouse-y < self.height - 6px {
-                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
-                                        } else {
+                                        if self.mouse-y >= self.height - 6px {
+                                            // ISS-MYCOH9HY-786E4B: bottom-edge height handle
+                                            // must not select the track. Selection runs the
+                                            // roll-focus linkage, which scrolls horizontally
+                                            // to the track first note and silently resets the
+                                            // arrangement viewport; resizing is vertical only.
                                             root.track-height-grab(idx, self.mouse-y);
+                                        } else {
+                                            if event.modifiers.shift {
+                                                root.track-select-range(idx);
+                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                root.track-select-toggle(idx);
+                                            } else {
+                                                root.track-select(idx);
+                                            }
+                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         }
                                     } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {
@@ -3064,7 +3073,11 @@ export component ArrangementViewport inherits Rectangle {
                                     x: blk-vis-x;
                                     y: 4px;
                                     width: Math.max(2px, blk-vis-r - blk-vis-x);
-                                    height: Math.max(52px, parent.height - 8px);
+                                    // T-FIX-2021413: clip height follows the lane
+                                    // (RowGeometry::clip_height = drawn - 8px);
+                                    // no fixed floor, or short tracks overflow
+                                    // into the next track head and clip.
+                                    height: Math.max(0px, parent.height - 8px);
                                     border-radius: 4px;
                                     background: blk.base-color;
                                     border-width: blk-is-selected ? 2px : 0px;
@@ -3140,7 +3153,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
 
                                         if blk.is_audio : Rectangle {
-                                            height: Math.max(22px, parent.height - 26px);
+                                            height: Math.max(0px, parent.height - 26px);
                                             clip: true;
 
                                             Rectangle { x: 0; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
@@ -3186,7 +3199,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
 
                                         if !blk.is_audio : Rectangle {
-                                            height: Math.max(22px, parent.height - 26px);
+                                            height: Math.max(0px, parent.height - 26px);
                                             clip: true;
 
                                             Rectangle {
@@ -3414,7 +3427,7 @@ export component ArrangementViewport inherits Rectangle {
                                         x: blk-raw-x - blk-vis-x + 5px;
                                         y: 26px;
                                         width: 8px;
-                                        height: Math.max(22px, parent.height - 30px);
+                                        height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
                                         accessible-label: @tr("淡入置为 24 tick");
@@ -3458,7 +3471,7 @@ export component ArrangementViewport inherits Rectangle {
                                         x: blk-raw-x + blk-draw-width - blk-vis-x - 13px;
                                         y: 26px;
                                         width: 8px;
-                                        height: Math.max(22px, parent.height - 30px);
+                                        height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
                                         accessible-label: @tr("淡出置为 24 tick");
@@ -3824,17 +3837,22 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        if event.modifiers.shift {
-                                            root.track-select-range(idx);
-                                        } else if event.modifiers.control || event.modifiers.meta {
-                                            root.track-select-toggle(idx);
-                                        } else {
-                                            root.track-select(idx);
-                                        }
-                                        if self.mouse-y < self.height - 6px {
-                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
-                                        } else {
+                                        if self.mouse-y >= self.height - 6px {
+                                            // ISS-MYCOH9HY-786E4B: bottom-edge height handle
+                                            // must not select the track. Selection runs the
+                                            // roll-focus linkage, which scrolls horizontally
+                                            // to the track first note and silently resets the
+                                            // arrangement viewport; resizing is vertical only.
                                             root.track-height-grab(idx, self.mouse-y);
+                                        } else {
+                                            if event.modifiers.shift {
+                                                root.track-select-range(idx);
+                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                root.track-select-toggle(idx);
+                                            } else {
+                                                root.track-select(idx);
+                                            }
+                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         }
                                     } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {

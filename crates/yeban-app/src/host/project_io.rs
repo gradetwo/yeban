@@ -1220,20 +1220,20 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
         // T-FIX-2020683：toast 槽同口径收尾——可见的「正在后台保存…」
         // 换成结果行；被错误挡下在待补显槽的进行中提示直接清掉，
         // 保存已结束后不得再补显回放过期 pending。别的流程的提示不动。
-        match crate::toast::save_outcome_toast(
+        match crate::toast::pending_outcome_toast(
             ui.get_toast_message().as_str(),
             ui.get_toast_pending_info().as_str(),
-            own.as_str(),
+            &[own.as_str()],
         ) {
-            crate::toast::SaveOutcomeToast::ReplaceVisible => {
+            crate::toast::PendingOutcomeToast::ReplaceVisible => {
                 let failed = matches!(outcome, crate::save_action::SaveOutcome::Failed { .. });
                 crate::toast::notify(ui, result_line, failed);
                 ui.set_show_floating_toast(true);
             }
-            crate::toast::SaveOutcomeToast::ClearPending => {
+            crate::toast::PendingOutcomeToast::ClearPending => {
                 ui.set_toast_pending_info(slint::SharedString::default());
             }
-            crate::toast::SaveOutcomeToast::Leave => {}
+            crate::toast::PendingOutcomeToast::Leave => {}
         }
     }
     // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
@@ -1519,6 +1519,11 @@ pub(super) fn default_selected_track_id(
         .filter(|track| track.id != project.master_bus_track_id)
         .find(|track| has_notes(track))
         .map(|track| track.id)
+        // T-FIX-2021370：无 MIDI 音符的工程（如冻结的音频轨工程）重开后
+        // 选中态不得为空——空选中让 File 菜单文案读行号投影轨、点击却按
+        // ULID 选中态落空。回退到显示序第一条非主总线轨，使菜单文案、
+        // 行号投影与命令目标三者同指一条「当前轨」。
+        .or_else(|| project.display_track_ids().first().copied())
 }
 
 /// 自动保存草稿的归档（T-FIX-1485）：工程 + **活会话的 `history.dag`**。
@@ -9168,23 +9173,6 @@ impl ModulePaths {
     }
 }
 
-/// T-FIX-2005098 / T-FIX-2016691：手动导出路径的扩展名归一化。
-///
-/// 只有**没有**后缀时才由所选容器补后缀（WAV 默认仍是 `.wav`）；用户给的后缀一律原样保留，
-/// 不一致由 `export_wav::planned_export_container` 响亮拒绝，不在这里改名。
-pub(super) fn ensure_export_extension(
-    mut path: std::path::PathBuf,
-    container: crate::export_wav::ExportContainer,
-) -> std::path::PathBuf {
-    if path
-        .extension()
-        .is_none_or(|extension| extension.is_empty())
-    {
-        path.set_extension(container.canonical_suffix());
-    }
-    path
-}
-
 /// 工程**可闻末端**的秒数（向上取整到毫秒）——「导出 WAV」时长格的缺省播种值。
 #[must_use]
 pub(super) fn audible_end_seconds(port: Option<&Rc<UndoPort>>, _ui: &MainWindow) -> Option<f64> {
@@ -10385,6 +10373,9 @@ pub(super) fn export_wav_failure_next(
         }
         crate::export_wav::WavExportError::PathTooLong { .. } => {
             crate::i18n::tr_in(lang, "缩短导出目录或文件名后重试。")
+        }
+        crate::export_wav::WavExportError::InvalidFileName { .. } => {
+            crate::i18n::tr_in(lang, "更换为合法的导出文件名后重试。")
         }
         crate::export_wav::WavExportError::Render(_)
         | crate::export_wav::WavExportError::Engine(_) => crate::i18n::tr_in(

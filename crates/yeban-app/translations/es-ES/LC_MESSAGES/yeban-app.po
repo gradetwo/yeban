@@ -5624,6 +5624,9 @@ msgstr "Error al descongelar: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "La pista ya está congelada: no se repite el renderizado y el proyecto no cambia"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "La pista aún no está congelada: nada que descongelar y el proyecto no cambia"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Renderizado de congelación omitido: la pista «{}» no se renderizó y vuelve a la fuente en vivo; motivo: {}"
 
@@ -7996,6 +7999,9 @@ msgstr "Eliminar las pistas seleccionadas fue rechazado: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Se eliminaron {} pistas seleccionadas (Ctrl+Z para deshacer)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Se cambió el color de {} pistas seleccionadas (Ctrl+Z para deshacer)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Compás en el compás {}: {} (el inicial no cambia)"
 
@@ -8947,3 +8953,18 @@ msgstr "Esta pista ya está dentro de la carpeta más cercana de arriba"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "No hay ninguna pista de carpeta encima de esta pista"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al máximo 127; las diferencias relativas de velocidad se comprimieron"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al mínimo 0; las diferencias relativas de velocidad se comprimieron"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Exportación rechazada: el nombre de archivo de destino `{}` no es válido ({}). Cambie el nombre y vuelva a intentarlo; no se escribió ningún byte ni quedó ningún archivo temporal."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Use un nombre de archivo de exportación válido y vuelva a intentarlo."
+
+msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
+msgstr "Arrastre de grupo rechazado: la pista {} está congelada, los clips de una pista congelada no se pueden mover (descongela la pista primero, se mantiene en su sitio)"

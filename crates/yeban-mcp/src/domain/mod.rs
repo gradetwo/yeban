@@ -2591,6 +2591,35 @@ impl Plan {
                 preview.insert("proposal".to_owned(), snapshot.summary());
                 preview.insert("batchOpCount".to_owned(), Value::from(snapshot.ops.len()));
                 preview.insert("nextStep".to_owned(), next_step_for_merge_preview());
+                // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the merge dryRun
+                // must not read clean when merging would create a
+                // duplicate section name (the mainline took the pending
+                // proposal's section name after it was created). Mirror
+                // the real merge: rebase onto the current mainline,
+                // apply to a clone, and disclose sameNameSection before
+                // the duplicate exists instead of only after merging.
+                if let Some(current) = domain.active_project() {
+                    let base_moved = proposal_base_moved(domain, snapshot);
+                    let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+                    let mut warnings = outcome.warnings;
+                    if let Some(detail) = outcome.conflict {
+                        warnings.push(detail);
+                    } else {
+                        let mut after = current.clone();
+                        if (Op::Batch {
+                            ops: outcome.ops.clone(),
+                            description: "merge preview".to_owned(),
+                        })
+                        .apply(&mut after)
+                        .is_ok()
+                        {
+                            warnings.extend(same_name_section_warnings(&after, &outcome.ops));
+                        }
+                    }
+                    if !warnings.is_empty() {
+                        preview.insert("warnings".to_owned(), Value::Array(warnings));
+                    }
+                }
             }
             Self::Reject {
                 proposal_id,
@@ -2675,6 +2704,29 @@ impl Plan {
                     let entries = render_batch_preview_entries(outputs.iter());
                     let summary = render_batch_summary(&entries);
                     preview.insert("ok".to_owned(), summary["ok"].clone());
+                    // T-FIX-2021318 / ISS-MYCCL21W-C99D58: the batch preview
+                    // mirrors the real apply receipt (partial /
+                    // failedIndexes / reason / wouldApply) so a dryRun
+                    // with failed items cannot read as plain success.
+                    let succeeded = summary["succeeded"].as_u64().unwrap_or(0);
+                    let failed = summary["failed"].as_u64().unwrap_or(0);
+                    preview.insert(
+                        "partial".to_owned(),
+                        Value::from(succeeded > 0 && failed > 0),
+                    );
+                    preview.insert("wouldApply".to_owned(), Value::from(succeeded > 0));
+                    if failed > 0 {
+                        let failed_indexes: Vec<Value> = entries
+                            .iter()
+                            .filter(|entry| {
+                                entry.get("success").and_then(Value::as_bool) != Some(true)
+                            })
+                            .filter_map(|entry| entry.get("index").and_then(Value::as_u64))
+                            .map(Value::from)
+                            .collect();
+                        preview.insert("reason".to_owned(), Value::from("renderOutputsFailed"));
+                        preview.insert("failedIndexes".to_owned(), Value::Array(failed_indexes));
+                    }
                     preview.insert(
                         "request".to_owned(),
                         request.as_ref().map_or(Value::Null, |req| req.to_value()),
@@ -5393,12 +5445,18 @@ fn propose_draft_impl(
             .validate_for_ops(&ops)
             .map_err(|failure| error::from_model("proposal result validation", &failure))?;
     }
-    let warnings = proposal_warnings(
+    let mut warnings = proposal_warnings(
         project,
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
     );
+    // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the simulated project holds
+    // only the mainline, so a section name an open pending proposal
+    // already introduces is invisible above; without this the mainline
+    // create (or a second pending) reads clean and the duplicate name
+    // is created silently when the pending proposal later merges.
+    warnings.extend(pending_same_name_section_warnings(domain, &ops));
     let sampler_warnings = sampler_binding_warnings_for_changed_tracks(domain, project, &simulated);
     let clip_receipt = receipt.map(|request| build_clip_receipt(&simulated, request));
     let base_digest = match domain.project_digest() {
@@ -6714,8 +6772,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
         validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
+        // T-FIX-2020903: `precheck`, not bare `precondition` — the latter
+        // skips the frozen-track guard, so a move touching a frozen track
+        // passed planning, created the proposal branch/commit, and only
+        // failed at merge time, leaving an open conflict proposal and a
+        // history commit behind a `stateChanged:false` receipt.
         for op in &compiled {
-            op.precondition(project)
+            op.precheck(project)
                 .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
         }
         let base_commit = domain.active_head().ok_or_else(|| {
@@ -10523,36 +10586,51 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .into_iter()
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
-    let current_project = domain.active_project().cloned();
+    // T-FIX-2021410 (ISS-MYCNAU38-891E4A): conflict disclosure shares
+    // the creation-receipt computation, sibling-proposal conflicts
+    // included; probing only against the main branch reported two
+    // mutually exclusive pending proposals as conflict=false. Computed
+    // over all open proposals so a kind filter cannot hide a sibling.
+    let conflicts = open_proposal_conflicts(domain);
     let proposals: Vec<Value> = open
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let mut entry = record.summary();
-            let base_commit_moved = proposal_base_moved(domain, record);
-            // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
-            let conflict = current_project.as_ref().is_some_and(|project| {
-                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
-                if outcome.conflict.is_some() {
-                    return true;
-                }
-                let mut probe = project.clone();
-                Op::Batch {
-                    ops: outcome.ops,
-                    description: "conflict check".to_owned(),
-                }
-                .apply(&mut probe)
-                .is_err()
-            });
             if let Value::Object(fields) = &mut entry {
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
-                fields.insert("baseCommitMoved".to_owned(), Value::from(base_commit_moved));
-                fields.insert("conflict".to_owned(), Value::from(conflict));
+                fields.insert(
+                    "baseCommitMoved".to_owned(),
+                    Value::from(proposal_base_moved(domain, record)),
+                );
+            }
+            if let Some(conflict) = conflicts
+                .iter()
+                .find(|conflict| conflict.proposal_id == record.id.to_canonical_string())
+            {
+                mark_proposal_conflict(&mut entry, conflict);
             }
             entry
         })
         .collect();
     let filtered_count = proposals.len();
+    let returned_ids: Vec<&str> = proposals
+        .iter()
+        .filter_map(|entry| entry.get("proposalId").and_then(Value::as_str))
+        .collect();
+    let returned_conflicts: Vec<&OpenProposalConflict> = conflicts
+        .iter()
+        .filter(|conflict| returned_ids.contains(&conflict.proposal_id.as_str()))
+        .collect();
+    let conflict_count = returned_conflicts
+        .iter()
+        .filter(|conflict| conflict.conflict())
+        .count();
+    let sibling_conflict_ids: Vec<Value> = returned_conflicts
+        .iter()
+        .filter(|conflict| !conflict.sibling_ids.is_empty())
+        .map(|conflict| Value::from(conflict.proposal_id.clone()))
+        .collect();
     // T-FIX-2020710: saved-then-merged/rejected proposals are absent
     // here but still open on disk; disclose instead of "none".
     let restored_ids = close_discard_facts(domain).restored_ids;
@@ -10578,6 +10656,9 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
+            "conflictCount": conflict_count,
+            "siblingConflictCount": sibling_conflict_ids.len(),
+            "siblingConflictProposalIds": sibling_conflict_ids,
             "openCount": open_count,
             "filteredCount": filtered_count,
             "kindFilter": wanted,
@@ -15008,6 +15089,16 @@ fn pending_disclosure_value_capped(
     context: PendingDisclosure,
     id_cap: usize,
 ) -> Value {
+    let conflicts = open_proposal_conflicts(domain);
+    pending_disclosure_value_capped_with(domain, context, id_cap, &conflicts)
+}
+
+fn pending_disclosure_value_capped_with(
+    domain: &Domain,
+    context: PendingDisclosure,
+    id_cap: usize,
+    conflicts: &[OpenProposalConflict],
+) -> Value {
     let proposals = domain.open_proposals();
     // T-FIX-2020710: proposals merged/rejected after the last save are
     // gone from memory but still open in the on-disk segment; reopening
@@ -15024,25 +15115,31 @@ fn pending_disclosure_value_capped(
     // T-FIX-2021306 (ISS-MYCDM419-AA1FBE): read surfaces (query_project
     // sparse/explicit, open/close/save, export attachment) must disclose
     // main-branch conflicts like write receipts do; omitting
-    // conflictCount/conflictProposalIds read as "no conflict". Probe every
-    // open proposal for the true total; ids follow the same cap as
-    // proposalIds with explicit truncation counts.
-    let conflict_ids: Vec<String> = match domain.active_project() {
-        Some(project) => proposals
-            .iter()
-            .filter(|record| {
-                proposal_conflicts_with_project(
-                    project,
-                    record,
-                    proposal_base_moved(domain, record),
-                )
-            })
-            .map(|record| record.id.to_canonical_string())
-            .collect(),
-        None => Vec::new(),
-    };
+    // conflictCount/conflictProposalIds read as "no conflict".
+    // T-FIX-2021410 (ISS-MYCNAU38-891E4A): the same surfaces must also
+    // disclose sibling-proposal conflicts, not only main-branch ones;
+    // two mutually exclusive pending proposals read as conflictCount=0
+    // here while the creation receipt warned. Counts are true totals;
+    // ids follow the same cap as proposalIds with truncation counts.
+    let conflict_ids: Vec<String> = conflicts
+        .iter()
+        .filter(|conflict| conflict.conflict())
+        .map(|conflict| conflict.proposal_id.clone())
+        .collect();
     let conflict_count = conflict_ids.len();
     let conflict_proposal_ids: Vec<Value> = conflict_ids
+        .iter()
+        .take(id_cap)
+        .cloned()
+        .map(Value::from)
+        .collect();
+    let sibling_conflict_ids: Vec<String> = conflicts
+        .iter()
+        .filter(|conflict| !conflict.sibling_ids.is_empty())
+        .map(|conflict| conflict.proposal_id.clone())
+        .collect();
+    let sibling_conflict_count = sibling_conflict_ids.len();
+    let sibling_conflict_proposal_ids: Vec<Value> = sibling_conflict_ids
         .iter()
         .take(id_cap)
         .cloned()
@@ -15085,6 +15182,10 @@ fn pending_disclosure_value_capped(
         "conflictProposalIds": conflict_proposal_ids,
         "conflictProposalIdsTruncated": conflict_count > id_cap,
         "omittedConflictProposalIdCount": conflict_count.saturating_sub(id_cap),
+        "siblingConflictCount": sibling_conflict_count,
+        "siblingConflictProposalIds": sibling_conflict_proposal_ids,
+        "siblingConflictProposalIdsTruncated": sibling_conflict_count > id_cap,
+        "omittedSiblingConflictProposalIdCount": sibling_conflict_count.saturating_sub(id_cap),
         "restoredPendingCount": restored_ids.len(),
         "restoredProposalIds": bounded_proposal_ids(&restored_ids, id_cap),
         "restoredProposalIdsTruncated": restored_ids.len() > id_cap,
@@ -15120,6 +15221,14 @@ fn proposal_conflicts_with_project(
 /// 合并一条会移动基线，兄弟可能已冲突，调用方必须当场看见。
 /// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
 fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
+    let conflicts = open_proposal_conflicts(domain);
+    remaining_pending_value_with(domain, &conflicts)
+}
+
+fn remaining_pending_value_with(
+    domain: &Domain,
+    conflicts: &[OpenProposalConflict],
+) -> (Value, Vec<String>) {
     let open = domain.open_proposals();
     if open.is_empty() {
         return (
@@ -15134,27 +15243,28 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
             Vec::new(),
         );
     }
-    let current_project = domain.active_project();
     let mut conflicted: Vec<String> = Vec::new();
     let entries: Vec<Value> = open
         .iter()
         .take(MAX_DISCLOSED_PROPOSALS)
         .map(|record| {
-            let base_moved = proposal_base_moved(domain, record);
-            let conflict = current_project.is_some_and(|project| {
-                proposal_conflicts_with_project(project, record, base_moved)
-            });
-            if conflict {
-                conflicted.push(record.id.to_canonical_string());
-            }
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "proposalId": record.id.to_canonical_string(),
                 "kind": record.kind,
                 "title": record.title,
                 "status": record.status.as_str(),
-                "baseCommitMoved": base_moved,
-                "conflict": conflict,
-            })
+                "baseCommitMoved": proposal_base_moved(domain, record),
+            });
+            if let Some(conflict) = conflicts
+                .iter()
+                .find(|conflict| conflict.proposal_id == record.id.to_canonical_string())
+            {
+                if conflict.conflict() {
+                    conflicted.push(conflict.proposal_id.clone());
+                }
+                mark_proposal_conflict(&mut entry, conflict);
+            }
+            entry
         })
         .collect();
     let value = serde_json::json!({
@@ -15190,98 +15300,153 @@ fn simulate_proposal_applied(
     Some(simulated)
 }
 
-/// 新建提案与既有未合并兄弟提案的互斥探针（ISS-MYA1CDL5-DF5055）：
-/// **双向**探测——把新提案施加到主分支克隆体上逐条探测兄弟，也把每条
-/// 兄弟施加到克隆体上反探测新提案；任一合并顺序会使另一条冲突/作废
-/// 时返回受影响兄弟提案 id 清单。只探单向会不对称：如 freeze 与
-/// DeviceParam SetParam，先建 SetParam 后建 freeze 时新提案（freeze）
-/// 施加后 SetParam 冲突而警告，先建 freeze 后建 SetParam 时新提案
-/// 施加后 freeze 不冲突而漏报，但先合并 freeze 同样使 SetParam 作废
-/// （T-FIX-2021314）。
-fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
-    let Some(new_record) = domain.proposals.get(&new_proposal_id) else {
-        return Vec::new();
-    };
+/// 一条未合并提案的冲突全貌：与主分支冲突、与哪些兄弟提案互斥。
+/// 创建回执、list_proposals、query pendingProposals、remaining/write
+/// 披露共用同一份计算（T-FIX-2021410），口径不得再分叉。
+struct OpenProposalConflict {
+    proposal_id: String,
+    main_branch: bool,
+    sibling_ids: Vec<String>,
+}
+
+impl OpenProposalConflict {
+    fn conflict(&self) -> bool {
+        self.main_branch || !self.sibling_ids.is_empty()
+    }
+}
+
+/// 全部未合并提案的冲突计算（按 open 顺序）：每条先模拟施加到主分支
+/// 克隆体（施加失败即主分支冲突），再两两双向探测兄弟互斥——把一条
+/// 施加后探测另一条，任一合并顺序会使另一条冲突/作废即互斥。只探
+/// 单向会不对称：如 freeze 与 DeviceParam SetParam，先合并 freeze 使
+/// SetParam 作废，反序却可双双落盘（T-FIX-2021314）。
+fn open_proposal_conflicts(domain: &Domain) -> Vec<OpenProposalConflict> {
+    let open = domain.open_proposals();
     let Some(current_project) = domain.active_project() else {
-        return Vec::new();
+        return open
+            .iter()
+            .map(|record| OpenProposalConflict {
+                proposal_id: record.id.to_canonical_string(),
+                main_branch: false,
+                sibling_ids: Vec::new(),
+            })
+            .collect();
     };
-    let Some(simulated_new) = simulate_proposal_applied(domain, current_project, new_record) else {
-        return Vec::new();
-    };
-    let mut conflicts = Vec::new();
-    for record in domain.open_proposals() {
-        if record.id == new_proposal_id {
-            continue;
-        }
-        let base_moved = proposal_base_moved(domain, record);
-        let forward = proposal_conflicts_with_project(&simulated_new, record, base_moved);
-        let reverse = simulate_proposal_applied(domain, current_project, record).is_some_and(
-            |simulated_sibling| {
+    let simulated: Vec<Option<YebanProjectV1>> = open
+        .iter()
+        .map(|record| simulate_proposal_applied(domain, current_project, record))
+        .collect();
+    let mut conflicts: Vec<OpenProposalConflict> = open
+        .iter()
+        .zip(&simulated)
+        .map(|(record, simulated)| OpenProposalConflict {
+            proposal_id: record.id.to_canonical_string(),
+            main_branch: simulated.is_none(),
+            sibling_ids: Vec::new(),
+        })
+        .collect();
+    for i in 0..open.len() {
+        for j in (i + 1)..open.len() {
+            let forward = simulated[i].as_ref().is_some_and(|simulated_i| {
                 proposal_conflicts_with_project(
-                    &simulated_sibling,
-                    new_record,
-                    proposal_base_moved(domain, new_record),
+                    simulated_i,
+                    open[j],
+                    proposal_base_moved(domain, open[j]),
                 )
-            },
-        );
-        if forward || reverse {
-            conflicts.push(record.id.to_canonical_string());
+            });
+            let reverse = simulated[j].as_ref().is_some_and(|simulated_j| {
+                proposal_conflicts_with_project(
+                    simulated_j,
+                    open[i],
+                    proposal_base_moved(domain, open[i]),
+                )
+            });
+            if forward || reverse {
+                let (id_i, id_j) = (
+                    conflicts[i].proposal_id.clone(),
+                    conflicts[j].proposal_id.clone(),
+                );
+                conflicts[i].sibling_ids.push(id_j);
+                conflicts[j].sibling_ids.push(id_i);
+            }
         }
     }
     conflicts
 }
 
+/// 把冲突全貌写进一条提案披露条目：`conflict` 恒给，兄弟互斥另给
+/// `siblingConflict`/`conflictWithProposalIds`，`conflictWith` 区分
+/// 兄弟与主分支（两者皆冲突时以兄弟为 conflictWith、另以
+/// `mainBranchConflict` 明示主分支冲突不被吞）。
+fn mark_proposal_conflict(entry: &mut Value, conflict: &OpenProposalConflict) {
+    entry["conflict"] = Value::from(conflict.conflict());
+    entry["siblingConflict"] = Value::from(!conflict.sibling_ids.is_empty());
+    entry["mainBranchConflict"] = Value::from(conflict.main_branch);
+    if !conflict.sibling_ids.is_empty() {
+        entry["conflictWith"] = Value::from("siblingProposal");
+        entry["conflictWithProposalIds"] = Value::Array(
+            conflict
+                .sibling_ids
+                .iter()
+                .cloned()
+                .map(Value::from)
+                .collect(),
+        );
+    } else if conflict.main_branch {
+        entry["conflictWith"] = Value::from("mainBranch");
+    }
+}
+
+/// 新建提案与既有未合并兄弟提案的互斥清单（ISS-MYA1CDL5-DF5055）：
+/// 取共享冲突计算中该提案的兄弟清单；新提案本身已与主分支冲突时
+/// 不报兄弟互斥（主分支冲突另行披露，与既有口径一致）。
+fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
+    let new_id = new_proposal_id.to_canonical_string();
+    open_proposal_conflicts(domain)
+        .into_iter()
+        .find(|conflict| conflict.proposal_id == new_id)
+        .filter(|conflict| !conflict.main_branch)
+        .map(|conflict| conflict.sibling_ids)
+        .unwrap_or_default()
+}
+
 /// 写回执（edit_notes create/merge/mainline autoMerge）统一的 `pendingProposals`：
 /// 在通用 count 摘要上补齐逐条冲突状态（与 `remainingPendingProposals`/`list_proposals` 同口径），
 /// 并把被新提案互斥牵连的兄弟条目标成 `conflict:true`。
-fn pending_write_disclosure(
-    domain: &Domain,
-    sibling_conflicts: &[String],
-    new_proposal_id: Option<EntityId>,
-) -> Value {
-    let (remaining, main_conflicted) = remaining_pending_value(domain);
-    let mut entries = remaining["proposals"]
+fn pending_write_disclosure(domain: &Domain, sibling_conflicts: &[String]) -> Value {
+    let conflicts = open_proposal_conflicts(domain);
+    let (remaining, _main_conflicted) = remaining_pending_value_with(domain, &conflicts);
+    let entries = remaining["proposals"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let new_id_text = new_proposal_id.map(|id| id.to_canonical_string());
-    for entry in &mut entries {
-        let proposal_id = entry
-            .get("proposalId")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let is_new = new_id_text.as_deref() == Some(proposal_id.as_str());
-        if sibling_conflicts.iter().any(|id| id == &proposal_id)
-            || (is_new && !sibling_conflicts.is_empty())
-        {
-            entry["conflict"] = Value::from(true);
-            entry["siblingConflict"] = Value::from(true);
-            entry["conflictWith"] = Value::from("siblingProposal");
-        } else if main_conflicted.iter().any(|id| id == &proposal_id) {
-            entry["conflictWith"] = Value::from("mainBranch");
-        }
-    }
-    let conflict_ids: Vec<Value> = entries
-        .iter()
-        .filter(|entry| entry.get("conflict").and_then(Value::as_bool) == Some(true))
-        .filter_map(|entry| entry.get("proposalId").cloned())
-        .collect();
-    let mut pending = pending_disclosure_value(domain, PendingDisclosure::NoSave);
+    let mut pending = pending_disclosure_value_capped_with(
+        domain,
+        PendingDisclosure::NoSave,
+        MAX_DISCLOSED_PROPOSALS,
+        &conflicts,
+    );
     if let Some(object) = pending.as_object_mut() {
-        object.insert(
-            "conflictCount".to_owned(),
-            Value::from(conflict_ids.len() as u64),
-        );
-        object.insert("conflictProposalIds".to_owned(), Value::Array(conflict_ids));
-        object.remove("conflictProposalIdsTruncated");
-        object.remove("omittedConflictProposalIdCount");
         object.insert(
             "proposalsTruncated".to_owned(),
             remaining["proposalsTruncated"].clone(),
         );
         object.insert("proposals".to_owned(), Value::Array(entries));
         if !sibling_conflicts.is_empty() {
+            // 创建回执的 siblingConflictProposalIds 口径是「被新提案
+            // 牵连的既有兄弟」，覆盖通用披露的全体互斥清单。
+            object.insert(
+                "siblingConflictCount".to_owned(),
+                Value::from(sibling_conflicts.len() as u64),
+            );
+            object.insert(
+                "siblingConflictProposalIdsTruncated".to_owned(),
+                Value::from(false),
+            );
+            object.insert(
+                "omittedSiblingConflictProposalIdCount".to_owned(),
+                Value::from(0),
+            );
             object.insert(
                 "siblingConflictProposalIds".to_owned(),
                 Value::Array(sibling_conflicts.iter().cloned().map(Value::from).collect()),
@@ -16955,7 +17120,7 @@ pub(crate) fn apply_propose(
                 .render(Msg::PendingSiblingNewConflictHint, &[]),
         ));
     }
-    let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts, Some(proposal_id));
+    let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts);
     if sibling_conflicts.is_empty()
         && pending_proposal["conflictProposalIds"]
             .as_array()
@@ -17089,7 +17254,7 @@ pub(crate) fn apply_propose(
                     .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
             ));
         }
-        let pending_after_merge = pending_write_disclosure(domain, &[], None);
+        let pending_after_merge = pending_write_disclosure(domain, &[]);
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
             object.insert("pendingProposals".to_owned(), pending_after_merge);
@@ -18318,6 +18483,11 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 warnings.push(removed_warning(*placement_id, cue));
             }
         }
+        // T-FIX-2021323 (ISS-MYCDUB7T-6210B6): only disclose a cue move
+        // when the placement actually changes position/track. A deleteRange
+        // head trim compiles to Move(old == new == startTick) + duration
+        // shrink; reporting placementCueMoved ("随迁到新位置") there is a
+        // false warning (startTick unchanged).
         Op::MoveClipPlacement {
             placement_id,
             old_start_tick,
@@ -18334,7 +18504,13 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 }));
             }
         }
-        Op::MoveClipPlacementToTrack { placement_id, .. } => {
+        Op::MoveClipPlacementToTrack {
+            from_track,
+            to_track,
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+        } if from_track != to_track || old_start_tick != new_start_tick => {
             if let Some(cue) = base_project.placement_cues.get(placement_id) {
                 warnings.push(serde_json::json!({
                     "code": "placementCueMoved",
@@ -19771,12 +19947,13 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     warnings
 }
 
-/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
-/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
-/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
-/// 与同名片段同一理由，不得只报片段不报章节。
-fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
-    let mut warnings = Vec::new();
+/// 一批 ops **引入**的章节名（新建或改名进入该名），按章节 id 折叠到
+/// 本批内的最终名：先建 "Verse" 再改名 "Chorus" 不算引入 "Verse"；
+/// 编辑既有同名章节（旧名 == 新名）不算引入，不重复警告。同名章节
+/// 守卫的唯一判定口径，主线、pending 与合并预览共用。
+fn section_name_introductions(ops: &[Op]) -> Vec<(EntityId, String)> {
+    // (section id, final name in this batch, introduced a name)
+    let mut folded: Vec<(EntityId, String, bool)> = Vec::new();
     walk_ops(ops, &mut |op| {
         let Op::SetSection {
             section_id,
@@ -19786,33 +19963,111 @@ fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
         else {
             return;
         };
-        // Only creation or a rename into the collision is new ambiguity;
-        // editing an already-duplicated section under its existing name
-        // does not re-warn on every unrelated change.
-        if old_section
+        let introduced = old_section
             .as_ref()
-            .is_some_and(|old| old.name == new_section.name)
-        {
-            return;
+            .is_none_or(|old| old.name != new_section.name);
+        match folded.iter_mut().find(|(id, _, _)| id == section_id) {
+            Some(entry) => {
+                entry.1.clone_from(&new_section.name);
+                entry.2 |= introduced;
+            }
+            None => folded.push((*section_id, new_section.name.clone(), introduced)),
         }
-        let same: Vec<String> = project
-            .sections
-            .values()
-            .filter(|section| section.name == new_section.name && section.id != *section_id)
-            .map(|section| section.id.to_canonical_string())
-            .collect();
-        if same.is_empty() {
-            return;
-        }
-        warnings.push(serde_json::json!({
-            "code": "sameNameSection",
-            "sectionName": new_section.name,
-            "sectionId": section_id.to_canonical_string(),
-            "sameNameSectionIds": same,
-            "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
-        }));
     });
-    warnings
+    folded
+        .into_iter()
+        .filter(|(_, _, introduced)| *introduced)
+        .map(|(id, name, _)| (id, name))
+        .collect()
+}
+
+/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
+/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
+/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
+/// 与同名片段同一理由，不得只报片段不报章节。
+fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    section_name_introductions(ops)
+        .into_iter()
+        .filter_map(|(section_id, name)| {
+            let same: Vec<String> = project
+                .sections
+                .values()
+                .filter(|section| section.name == name && section.id != section_id)
+                .map(|section| section.id.to_canonical_string())
+                .collect();
+            (!same.is_empty()).then(|| {
+                serde_json::json!({
+                    "code": "sameNameSection",
+                    "sectionName": name,
+                    "sectionId": section_id.to_canonical_string(),
+                    "sameNameSectionIds": same,
+                    "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
+                })
+            })
+        })
+        .collect()
+}
+
+/// 本批引入的章节名与**未合并提案**引入的同名章节相撞时披露
+/// （T-FIX-2021411 / ISS-MYCNAUQ9-725953）：pending 提案不在主线工程
+/// 里，只看主线的 `same_name_section_warnings` 看不见它，主线
+/// autoMerge 建同名章节曾报 `warnings=[]`，重复名要等 pending 合并后
+/// 才警告。创建回执（主线直建与新建 pending 共用）必须在重复创建前
+/// 响亮披露，与主线同名守卫同一 `sameNameSection` 口径。
+fn pending_same_name_section_warnings(domain: &Domain, ops: &[Op]) -> Vec<Value> {
+    let introductions = section_name_introductions(ops);
+    if introductions.is_empty() {
+        return Vec::new();
+    }
+    let open = domain.open_proposals();
+    if open.is_empty() {
+        return Vec::new();
+    }
+    let pending: Vec<(String, Vec<(EntityId, String)>)> = open
+        .iter()
+        .map(|record| {
+            let pending_ops: Vec<Op> = record
+                .ops
+                .iter()
+                .map(|stamped| stamped.op.clone())
+                .collect();
+            (
+                record.id.to_canonical_string(),
+                section_name_introductions(&pending_ops),
+            )
+        })
+        .filter(|(_, names)| !names.is_empty())
+        .collect();
+    introductions
+        .into_iter()
+        .filter_map(|(section_id, name)| {
+            let mut same_ids: Vec<String> = Vec::new();
+            let mut proposal_ids: Vec<String> = Vec::new();
+            for (proposal_id, names) in &pending {
+                for (pending_id, pending_name) in names {
+                    if *pending_name == name && *pending_id != section_id {
+                        let pending_id = pending_id.to_canonical_string();
+                        if !same_ids.contains(&pending_id) {
+                            same_ids.push(pending_id);
+                        }
+                        if !proposal_ids.contains(proposal_id) {
+                            proposal_ids.push(proposal_id.clone());
+                        }
+                    }
+                }
+            }
+            (!same_ids.is_empty()).then(|| {
+                serde_json::json!({
+                    "code": "sameNameSection",
+                    "sectionName": name,
+                    "sectionId": section_id.to_canonical_string(),
+                    "sameNameSectionIds": same_ids,
+                    "pendingProposalIds": proposal_ids,
+                    "hint": "未合并提案里已有同名章节, 该提案合并后 sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建, 或先处置该 pending 提案",
+                })
+            })
+        })
+        .collect()
 }
 
 /// 建同名场景的**可区分回执**（ISS-MYCGWKMQ-CC14D5）：与同名章节
@@ -20405,11 +20660,36 @@ struct FastCommitResult {
     message: String,
 }
 
+/// T-FIX-2020903: undo a just-created fast-path proposal after a failed
+/// autoMerge so the failed batch is atomic — no open proposal record, no
+/// proposal branch, and no proposal head commit inflating
+/// `historyCommits`. The head commit is a fresh leaf (nothing can parent
+/// on it yet), so removing it plus its depth entry restores the graph;
+/// the project itself is already rolled back by `commit_merge`.
+fn rollback_fast_proposal(
+    domain: &mut Domain,
+    proposal_id: EntityId,
+    branch: &str,
+    head_commit: Option<EntityId>,
+) {
+    domain.proposals.remove(&proposal_id);
+    domain.restore_active_branch();
+    let graph = domain.graph.make_mut();
+    graph.remove_branch(branch);
+    if let Some(head_commit) = head_commit {
+        graph.commits.remove(&head_commit);
+        graph.depths.remove(&head_commit);
+    }
+}
+
 fn commit_fast_proposal(
     domain: &mut Domain,
     draft: &ProposalDraft,
     merge_commit_message: Option<String>,
 ) -> Result<FastCommitResult, Fault> {
+    // Reject an oversized batch before creating anything (T-FIX-2020903):
+    // this check used to run after the proposal was already recorded.
+    undo_session::check_batch_size(draft.ops.len()).map_err(undo_refusal_to_fault)?;
     let open_count = domain.open_proposals().len();
     if open_count >= MAX_OPEN_PROPOSALS {
         return Err(fault_json!(
@@ -20448,18 +20728,23 @@ fn commit_fast_proposal(
         graph
             .create_branch(branch.clone(), &draft.base_commit)
             .map_err(|failure| error::from_model("proposal branch", &failure))?;
-        graph
-            .append(
-                CommitDraft::new(
-                    EntityId::new(),
-                    branch.clone(),
-                    AGENT_NAME,
-                    draft.title.clone(),
-                )
-                .with_created_at(now_ms)
-                .with_ops(stamped.clone()),
+        match graph.append(
+            CommitDraft::new(
+                EntityId::new(),
+                branch.clone(),
+                AGENT_NAME,
+                draft.title.clone(),
             )
-            .map_err(|failure| error::from_model("proposal branch", &failure))?
+            .with_created_at(now_ms)
+            .with_ops(stamped.clone()),
+        ) {
+            Ok(head_commit) => head_commit,
+            Err(failure) => {
+                // Do not strand the just-created proposal branch.
+                rollback_fast_proposal(domain, proposal_id, &branch, None);
+                return Err(error::from_model("proposal branch", &failure));
+            }
+        }
     };
     domain.restore_active_branch();
     let record = Proposal {
@@ -20495,7 +20780,6 @@ fn commit_fast_proposal(
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
     let ops = draft.ops.clone();
-    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let added_ids: Vec<EntityId> = draft
         .ops
         .iter()
@@ -20504,38 +20788,66 @@ fn commit_fast_proposal(
             _ => None,
         })
         .collect();
-    let merge_commit = {
+    let merge_result = {
         let Domain {
             active,
             graph,
             undo,
             ..
         } = domain;
-        let active = active.as_mut().ok_or_else(no_active_project)?;
-        *active.cached_digest.borrow_mut() = None;
-        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
-            index.extend(added_ids);
+        match active.as_mut() {
+            None => Err(no_active_project()),
+            Some(active) => {
+                *active.cached_digest.borrow_mut() = None;
+                if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                    index.extend(added_ids.iter().copied());
+                }
+                let result = undo_session::commit_merge(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message: message.clone(),
+                        ops,
+                    },
+                    &[head_commit],
+                )
+                .map_err(undo_refusal_to_fault);
+                match result {
+                    Ok(merge_commit) => {
+                        if now_ms > 0 {
+                            active.project.metadata.modified_at_unix_ms = now_ms;
+                        }
+                        Ok(merge_commit)
+                    }
+                    Err(fault) => {
+                        // The placement never landed; its id must not
+                        // linger in the entity-id index either.
+                        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                            for id in &added_ids {
+                                index.remove(id);
+                            }
+                        }
+                        Err(fault)
+                    }
+                }
+            }
         }
-        let merge_commit = undo_session::commit_merge(
-            graph.make_mut(),
-            &mut active.project,
-            undo,
-            CommitRequest {
-                now_ms,
-                origin: OpOrigin::McpProposal {
-                    proposal_id,
-                    agent_name: AGENT_NAME.to_owned(),
-                },
-                message: message.clone(),
-                ops,
-            },
-            &[head_commit],
-        )
-        .map_err(undo_refusal_to_fault)?;
-        if now_ms > 0 {
-            active.project.metadata.modified_at_unix_ms = now_ms;
+    };
+    let merge_commit = match merge_result {
+        Ok(merge_commit) => merge_commit,
+        Err(fault) => {
+            // T-FIX-2020903: a failed fast autoMerge is atomic — remove
+            // the proposal record, branch and head commit created above
+            // instead of stranding an open conflict proposal.
+            rollback_fast_proposal(domain, proposal_id, &branch, Some(head_commit));
+            return Err(fault);
         }
-        merge_commit
     };
     domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
@@ -20760,7 +21072,7 @@ fn apply_placement_move_fast(
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
         warnings.push(warning);
     }
-    let pending_disclosure = pending_write_disclosure(domain, &[], None);
+    let pending_disclosure = pending_write_disclosure(domain, &[]);
     let placement_receipt = if moved_count == 1 {
         fast.moves.first().and_then(|item| {
             placement_brief(
@@ -20949,7 +21261,7 @@ fn apply_fast_edit(
                 .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
         )
     });
-    let pending_disclosure = pending_write_disclosure(domain, &[], None);
+    let pending_disclosure = pending_write_disclosure(domain, &[]);
     if let Some(warning) = sibling_warning.clone() {
         warnings.push(warning.clone());
         // merge 子回执与顶层同口径披露兄弟冲突（不再只留在静默列表里）。
@@ -21126,7 +21438,7 @@ fn apply_merge(
                     .render(Msg::PendingSiblingMergedThisConflictHint, &[]),
             ));
         }
-        let pending = pending_write_disclosure(domain, &[], None);
+        let pending = pending_write_disclosure(domain, &[]);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
@@ -21337,7 +21649,7 @@ fn apply_merge(
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
         merge_warnings.push(warning);
     }
-    let pending = pending_write_disclosure(domain, &[], None);
+    let pending = pending_write_disclosure(domain, &[]);
     let mut data = serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
@@ -21708,6 +22020,28 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
 }
 
 /// 手势调用执行：move 预览累积、end 一次记账、cancel 回滚。
+/// T-FIX-2021324 (ISS-MYCDU6G0-CED353): gesture placement drags bypass
+/// the ordinary proposal/autoMerge receipt path, so overlap and cue
+/// impact warnings were silently dropped on move/end. Compute them from
+/// the accumulated (move) / composed (end) ops against the previewed
+/// project with the same helpers ordinary edits use.
+fn gesture_placement_warnings(domain: &Domain, ops: &[Op]) -> Vec<Value> {
+    let Some(project) = domain.active_project() else {
+        return Vec::new();
+    };
+    let mut warnings = placement_overlap_proposal_warnings(project, project, ops);
+    for warning in placement_cue_impact_warnings(project, ops) {
+        let duplicate = warnings.iter().any(|kept| {
+            kept.get("code") == warning.get("code")
+                && kept.get("placementId") == warning.get("placementId")
+        });
+        if !duplicate {
+            warnings.push(warning);
+        }
+    }
+    warnings
+}
+
 fn execute_gesture(
     domain: &mut Domain,
     call: &ToolCall,
@@ -21773,6 +22107,8 @@ fn execute_gesture(
             gesture.steps += 1;
             gesture.ops.extend(compiled);
             let (steps, accumulated) = (gesture.steps, gesture.ops.len());
+            let accumulated_ops = gesture.ops.clone();
+            let warnings = gesture_placement_warnings(domain, &accumulated_ops);
             domain.apply_revision = domain.apply_revision.saturating_add(1);
             domain.state_revision = domain.state_revision.saturating_add(1);
             domain.sync_session();
@@ -21784,6 +22120,7 @@ fn execute_gesture(
                     "accumulatedOps": accumulated,
                     "committed": false,
                 },
+                "warnings": warnings,
                 "historyCommits": domain.commit_count(),
                 "commitModel": "none",
             }))
@@ -21992,6 +22329,7 @@ fn execute_gesture(
             domain.state_revision = domain.state_revision.saturating_add(1);
             domain.sync_session();
             // 手势 end 绕过 `apply` 记账，undo 后分叉同样必须披露（T-FIX-2020765）。
+            let warnings = gesture_placement_warnings(domain, &composed);
             let response = disclose_branch_fork_if_any(
                 domain,
                 &branch_before_gesture,
@@ -22004,6 +22342,7 @@ fn execute_gesture(
                         "committed": true,
                         "composedOps": composed.len(),
                     },
+                    "warnings": warnings,
                     "proposalId": proposal_id.to_canonical_string(),
                     "mergeCommit": merge_commit.to_canonical_string(),
                     "historyCommits": domain.commit_count(),
@@ -24093,6 +24432,44 @@ mod move_tree_regression_tests {
             f.domain.proposals.len() <= MAX_RESOLVED_PROPOSALS,
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
+        );
+    }
+
+    #[test]
+    fn commit_fast_proposal_failure_rolls_back_proposal_branch_and_commit() {
+        // T-FIX-2020903: even when a fast autoMerge op only fails at
+        // merge time (past planning prechecks), nothing may be stranded.
+        use super::{ProposalDraft, commit_fast_proposal};
+        let mut f = fixture("fast-rollback", "valid");
+        let base_commit = f.domain.active_head().expect("head");
+        let commits_before = f.domain.commit_count();
+        let branches_before = f.domain.graph.branch_count();
+        let draft = ProposalDraft {
+            kind: "notes",
+            title: "bogus move".to_owned(),
+            description: "bogus move".to_owned(),
+            base_commit,
+            base_undone: 0,
+            base_digest: String::new(),
+            base_transform_clip_ids: std::collections::BTreeSet::new(),
+            ops: vec![yeban_model::Op::MoveClipPlacement {
+                track_id: EntityId::new(),
+                placement_id: EntityId::new(),
+                old_start_tick: 0,
+                new_start_tick: 480,
+            }],
+        };
+        assert!(commit_fast_proposal(&mut f.domain, &draft, None).is_err());
+        assert_eq!(f.domain.open_proposals().len(), 0, "open proposal stranded");
+        assert_eq!(
+            f.domain.commit_count(),
+            commits_before,
+            "proposal head commit stranded in history"
+        );
+        assert_eq!(
+            f.domain.graph.branch_count(),
+            branches_before,
+            "proposal branch stranded"
         );
     }
 
