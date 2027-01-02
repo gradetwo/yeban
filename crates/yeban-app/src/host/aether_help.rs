@@ -8797,6 +8797,9 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     saved.mark_saved(port.display().head);
     saved.mark_saved_fingerprint(port.fingerprint());
     saved.mark_saved_proposals_digest(Some(port.proposals_digest()));
+    if let Some(snapshot) = port.project_snapshot_arc() {
+        remember_saved_project(snapshot);
+    }
     crate::dirty_guard::install(Rc::clone(&saved));
 
     let weak = ui.as_weak();

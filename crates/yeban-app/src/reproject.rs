@@ -196,6 +196,9 @@ impl AuthorityMirror {
             crate::dirty_guard::mark_saved_at(display.head, effective);
             crate::dirty_guard::mark_saved_fingerprint(port.fingerprint());
             crate::dirty_guard::mark_saved_proposals_digest(Some(port.proposals_digest()));
+            if let Some(snapshot) = port.project_snapshot_arc() {
+                host::remember_saved_project(snapshot);
+            }
             if let Some(path) = authority.active_path() {
                 crate::autosave::set_current_target(Some(path.clone()));
                 let outcome = crate::save_action::SaveOutcome::Saved {

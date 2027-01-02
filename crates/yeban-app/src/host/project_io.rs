@@ -269,6 +269,14 @@ pub fn wire_save_with_engine(
         };
         let prev_save_worker = take_previous_save_worker();
         let worker_cancel = std::sync::Arc::clone(&save_cancel);
+        // T-FIX-2020960：本地保存写盘前会把 worker 副本的 playhead 规范化成 UI 走带值，
+        // 但活工程与提交图仍保留原 playhead；保存点快照按活工程基线登记（仅还原该字段），
+        // 否则保存后再新增→删除回基线会被内容比较误判为脏。权威路径的保存点另取权威工程。
+        let saved_playhead_ticks = live_port
+            .as_ref()
+            .and_then(|live| live.project_shared())
+            .map(|shared| shared.borrow().transport.playhead_ticks)
+            .unwrap_or_else(|| port.project.borrow().transport.playhead_ticks);
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
                 let _ = prev.join();
@@ -418,7 +426,22 @@ pub fn wire_save_with_engine(
                     );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
-                            Some(request.into_saved_snapshot())
+                            #[cfg(feature = "in-process-mcp")]
+                            let authority_snapshot = worker_authority
+                                .as_ref()
+                                .and_then(|authority| authority.project())
+                                .map(std::sync::Arc::new);
+                            #[cfg(not(feature = "in-process-mcp"))]
+                            let authority_snapshot: Option<
+                                std::sync::Arc<yeban_model::project::YebanProjectV1>,
+                            > = None;
+                            Some(authority_snapshot.unwrap_or_else(|| {
+                                let mut snapshot = request.into_saved_snapshot();
+                                std::sync::Arc::make_mut(&mut snapshot)
+                                    .transport
+                                    .playhead_ticks = saved_playhead_ticks;
+                                snapshot
+                            }))
                         }
                         crate::save_action::SaveOutcome::Cancelled { .. }
                         | crate::save_action::SaveOutcome::Failed { .. } => None,
@@ -1385,11 +1408,23 @@ pub fn save_target_after_open(
     }
 }
 
+/// 当前工程内容是否仍等于上次保存/打开时的快照（与 MCP `is_dirty` 同口径）。
+/// 没有保存点快照时保守判为不相等，仍由有效提交位置判脏。
+fn document_content_matches_saved(port: &UndoPort) -> bool {
+    let Some(saved) = super::saved_project_snapshot() else {
+        return false;
+    };
+    port.with_project(|current| saved.content_eq(current))
+        .unwrap_or(false)
+}
+
 /// T-FIX-2005212：工程编辑后把保存格从“已保存/已打开”翻成“有未保存改动”。
 ///
 /// 热路径优化（#14）：通过 `effective_undo_position(&graph, head, undone)` 在 O(undone_commits)
 /// 内精确判脏（保存点后做改动再 Ctrl+Z 回到保存点立即判净），不再在每次撤销/重做时同步做整工程
 /// JSON+ZIP+SHA-256 指纹计算；关窗/退出/切换工程守卫仍会计算完整内容指纹（T-FIX-736）。
+/// T-FIX-2020960：位置不等于保存点时再与保存点快照做零分配内容比较（与 MCP `is_dirty`
+/// 同口径，忽略易变盖戳字段），覆盖「新增后删除 / 重做回基线」等有效提交不同但内容回基线的路径。
 pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     if !crate::dirty_guard::is_installed() {
         return;
@@ -1397,7 +1432,11 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let (display, graph) = port.display_and_graph();
     let effective =
         crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
-    let document_dirty = crate::dirty_guard::current_is_dirty_effective(effective);
+    let document_dirty = if crate::dirty_guard::current_is_dirty_effective(effective) {
+        !document_content_matches_saved(port)
+    } else {
+        false
+    };
     // 纯 pending 提案不推进头节点，必须走提案摘要账本一起判脏；文档已脏时免去摘要计算。
     let proposals_dirty = if document_dirty {
         false
