@@ -216,27 +216,44 @@ export component ControlRoomMeters inherits Rectangle {
             VerticalLayout {
                 spacing: 5px;
 
-                HorizontalLayout {
+                // T-FIX-2021108：A/B 监听按钮各占整行并允许换行，长译文在 200px
+                // 控制室内也不会把 B 键越出窗口右缘；tooltip / 无障碍标签保留全称。
+                VerticalLayout {
                     spacing: 4px;
 
                     Rectangle {
-                        height: 24px;
+                        height: 26px;
+                        horizontal-stretch: 1;
                         background: root.active-monitor == "main" ? Tokens.accent.with-alpha(0.2) : (mon_a_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel));
                         border-radius: Theme.radius;
                         border-width: root.active-monitor == "main" ? 1px : 0;
                         border-color: Tokens.accent;
+                        accessible-role: button;
+                        accessible-id: "control-room-monitor-a";
+                        accessible-label: @tr("A: 近场主箱");
+                        accessible-action-default => {
+                            root.active-monitor = "main";
+                            root.switch-monitor("main");
+                        }
 
                         HorizontalLayout {
                             padding-left: 6px;
                             padding-right: 6px;
                             alignment: center;
                             Text {
+                                horizontal-stretch: 1;
+                                height: parent.height;
                                 text: @tr("A: 近场主箱");
                                 font-family: Tokens.font-ui;
                                 font-size: 9.5px;
                                 font-weight: 600;
                                 color: root.active-monitor == "main" ? Tokens.accent : Tokens.skin-text-body;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
                                 vertical-alignment: center;
+                                accessible-role: text;
+                                accessible-id: "control-room-monitor-a-label";
+                                accessible-label: @tr("A: 近场主箱");
                             }
                         }
                         mon_a_touch := TouchArea {
@@ -254,23 +271,38 @@ export component ControlRoomMeters inherits Rectangle {
                     }
 
                     Rectangle {
-                        height: 24px;
+                        height: 26px;
+                        horizontal-stretch: 1;
                         background: root.active-monitor == "alt" ? Tokens.accent.with-alpha(0.2) : (mon_b_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel));
                         border-radius: Theme.radius;
                         border-width: root.active-monitor == "alt" ? 1px : 0;
                         border-color: Tokens.accent;
+                        accessible-role: button;
+                        accessible-id: "control-room-monitor-b";
+                        accessible-label: @tr("B: 单声道参考");
+                        accessible-action-default => {
+                            root.active-monitor = "alt";
+                            root.switch-monitor("alt");
+                        }
 
                         HorizontalLayout {
                             padding-left: 6px;
                             padding-right: 6px;
                             alignment: center;
                             Text {
+                                horizontal-stretch: 1;
+                                height: parent.height;
                                 text: @tr("B: 单声道参考");
                                 font-family: Tokens.font-ui;
                                 font-size: 9.5px;
                                 font-weight: 600;
                                 color: root.active-monitor == "alt" ? Tokens.accent : Tokens.skin-text-body;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
                                 vertical-alignment: center;
+                                accessible-role: text;
+                                accessible-id: "control-room-monitor-b-label";
+                                accessible-label: @tr("B: 单声道参考");
                             }
                         }
                         mon_b_touch := TouchArea {
@@ -796,20 +828,30 @@ export component ControlRoomMeters inherits Rectangle {
         }
 
         Rectangle {
-            height: 24px;
+            height: 26px;
             background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-shell;
             border-radius: 3px;
             border-width: 1px;
             border-color: Theme.border-subtle;
+            accessible-role: text;
+            accessible-id: "control-room-master-output";
+            accessible-label: @tr("主输出 · 32 位浮点");
             Text {
+                x: 4px;
+                width: parent.width - 8px;
+                height: parent.height;
                 text: @tr("主输出 · 32 位浮点");
                 font-family: Tokens.font-mono;
                 font-size: 9px;
                 letter-spacing: 0.4px;
                 font-weight: 400;
                 color: Tokens.skin-text-dim;
+                wrap: word-wrap;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "control-room-master-output-label";
+                accessible-label: @tr("主输出 · 32 位浮点");
             }
         }
     }

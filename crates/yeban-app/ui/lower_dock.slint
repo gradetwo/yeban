@@ -1246,12 +1246,12 @@ export component UnifiedLowerDock inherits Rectangle {
                     property <length> send-label-width: 220px;
                     property <length> send-count-x: 240px;
                     property <length> send-count-width: 128px;
-                    property <length> send-create-y: 82px + 40px * root.send-destination-names.length
+                    property <length> send-create-y: 108px + 40px * root.send-destination-names.length
                         + (root.send-destination-names.length == 0 ? 22px : 0px);
 
                     width: 380px;
                     content-width: self.width;
-                    content-height: max(self.height, self.send-create-y + 40px);
+                    content-height: max(self.height, self.send-create-y + 52px);
                     interactive: self.content-height > self.height;
                     accessible-role: region;
                     accessible-id: "send-strip";
@@ -1271,7 +1271,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         x: 0;
                         y: 0;
                         width: parent.width;
-                        height: 58px;
+                        height: 84px;
                         background: transparent;
                         accessible-role: region;
                         accessible-id: "track-routing-panel";
@@ -1281,31 +1281,35 @@ export component UnifiedLowerDock inherits Rectangle {
                     UiText {
                         x: Tokens.space-4;
                         y: 6px;
-                        width: 52px;
+                        width: 144px;
                         height: 14px;
                         text: @tr("轨 / 路由");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-xs;
                         overflow: elide;
+                        accessible-role: text;
+                        accessible-id: "track-routing-title";
+                        accessible-label: @tr("轨 / 路由");
                     }
 
                     UiMonoText {
-                        x: 64px;
+                        x: 158px;
                         y: 6px;
-                        width: 72px;
+                        width: 80px;
                         height: 14px;
                         text: root.routing-count-label;
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
+                        overflow: elide;
                         accessible-role: text;
                         accessible-id: "track-routing-count";
                         accessible-label: root.routing-count-label;
                     }
 
                     UiMonoText {
-                        x: 140px;
+                        x: 244px;
                         y: 6px;
-                        width: parent.width - 148px;
+                        width: parent.width - 252px;
                         height: 14px;
                         text: root.routing-master-label;
                         color: Tokens.ink-2;
@@ -1320,7 +1324,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         x: Tokens.space-4;
                         y: 22px;
                         width: parent.routing-button-width;
-                        height: 20px;
+                        height: 42px;
                         background: root.routing-create-available ? Tokens.gold-deep : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
@@ -1331,14 +1335,18 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-action-default => { root.track-create-midi(); }
 
                         UiText {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
+                            x: 2px;
+                            width: parent.width - 4px;
                             height: parent.height;
                             text: "+ MIDI";
                             color: root.routing-create-available ? Tokens.bg-void : Tokens.ink-2;
-                            font-size: Tokens.font-size-xs;
+                            font-size: 9px;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-id: "track-create-midi-label";
+                            accessible-label: "+ MIDI";
                         }
 
                         TouchArea {
@@ -1356,7 +1364,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2);
                         y: 22px;
                         width: parent.routing-button-width;
-                        height: 20px;
+                        height: 42px;
                         background: root.routing-create-available ? Tokens.gold-deep : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
@@ -1367,14 +1375,18 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-action-default => { root.track-create-audio(); }
 
                         UiText {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
+                            x: 2px;
+                            width: parent.width - 4px;
                             height: parent.height;
                             text: @tr("+ 音频");
                             color: root.routing-create-available ? Tokens.bg-void : Tokens.ink-2;
-                            font-size: Tokens.font-size-xs;
+                            font-size: 9px;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-id: "track-create-audio-label";
+                            accessible-label: @tr("+ 音频");
                         }
 
                         TouchArea {
@@ -1392,7 +1404,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2) * 2;
                         y: 22px;
                         width: parent.routing-button-width;
-                        height: 20px;
+                        height: 42px;
                         background: root.routing-create-available ? Tokens.bg-raised : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
@@ -1403,14 +1415,18 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-action-default => { root.track-create-aux(); }
 
                         UiText {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
+                            x: 2px;
+                            width: parent.width - 4px;
                             height: parent.height;
                             text: @tr("+ 辅助返回");
                             color: root.routing-create-available ? Tokens.ink-1 : Tokens.ink-2;
-                            font-size: Tokens.font-size-xs;
+                            font-size: 9px;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-id: "track-create-aux-label";
+                            accessible-label: @tr("+ 辅助返回");
                         }
 
                         TouchArea {
@@ -1428,7 +1444,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2) * 3;
                         y: 22px;
                         width: parent.routing-button-width;
-                        height: 20px;
+                        height: 42px;
                         background: root.routing-delete-available ? Tokens.bg-shell : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
@@ -1439,14 +1455,18 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-action-default => { root.track-delete(); }
 
                         UiText {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
+                            x: 2px;
+                            width: parent.width - 4px;
                             height: parent.height;
                             text: @tr("删除展示轨");
                             color: root.routing-delete-available ? Tokens.ink-0 : Tokens.ink-2;
-                            font-size: Tokens.font-size-xs;
+                            font-size: 9px;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-id: "track-delete-label";
+                            accessible-label: @tr("删除展示轨");
                         }
 
                         TouchArea {
@@ -1462,7 +1482,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     UiText {
                         x: Tokens.space-4;
-                        y: 44px;
+                        y: 68px;
                         width: parent.width - 16px;
                         height: 12px;
                         text: root.routing-delete-reason;
@@ -1477,7 +1497,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     Rectangle {
                         x: Tokens.space-4;
-                        y: 57px;
+                        y: 83px;
                         width: parent.width - 16px;
                         height: 1px;
                         background: Tokens.line;
@@ -1485,7 +1505,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     UiText {
                         x: Tokens.space-4;
-                        y: 60px;
+                        y: 86px;
                         width: parent.send-label-width;
                         height: 16px;
                         text: @tr("发送");
@@ -1496,7 +1516,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     UiMonoText {
                         x: parent.send-count-x;
-                        y: 60px;
+                        y: 86px;
                         width: parent.send-count-width;
                         height: 16px;
                         text: @tr("{} 条发送", root.send-destination-names.length);
@@ -1510,7 +1530,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     UiText {
                         x: Tokens.space-4;
-                        y: 80px;
+                        y: 106px;
                         width: parent.width - 16px;
                         height: 20px;
                         text: @tr("无发送");
@@ -1524,7 +1544,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     for send_destination[send_index] in root.send-destination-names : Rectangle {
                         x: Tokens.space-4;
-                        y: 82px + 40px * send_index;
+                        y: 108px + 40px * send_index;
                         width: parent.width - 16px;
                         height: 36px;
                         background: transparent;
@@ -1638,26 +1658,30 @@ export component UnifiedLowerDock inherits Rectangle {
                     Rectangle {
                         x: Tokens.space-4;
                         y: parent.send-create-y;
-                        width: 160px;
-                        height: 22px;
+                        width: 200px;
+                        height: 32px;
                         background: root.send-create-available || root.send-create-onestep ? Tokens.gold-deep : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
                         border-color: root.send-create-available || root.send-create-onestep ? Tokens.gold : Tokens.line;
                         accessible-role: button;
                         accessible-id: "send-create-button";
-                        accessible-label: @tr("新建发送");
+                        accessible-label: root.send-create-onestep ? @tr("新建发送（自动建辅助返回）") : @tr("新建发送");
                         accessible-action-default => { root.send-create(); }
 
                         UiText {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
+                            x: 4px;
+                            width: parent.width - 8px;
                             height: parent.height;
                             text: root.send-create-onestep ? @tr("新建发送（自动建辅助返回）") : @tr("新建发送");
                             color: root.send-create-available || root.send-create-onestep ? Tokens.bg-void : Tokens.ink-2;
-                            font-size: Tokens.font-size-xs;
+                            font-size: 9px;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-id: "send-create-label";
+                            accessible-label: root.send-create-onestep ? @tr("新建发送（自动建辅助返回）") : @tr("新建发送");
                         }
 
                         TouchArea {
@@ -1672,8 +1696,8 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     SendDestinationPicker {
-                        x: Tokens.space-4 + 168px;
-                        y: parent.send-create-y;
+                        x: Tokens.space-4 + 208px;
+                        y: parent.send-create-y + 5px;
                         width: min(160px, max(0px, parent.width - self.x - Tokens.space-4));
                         height: 22px;
                         option-ids: root.send-aux-ids;
@@ -1684,7 +1708,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     UiText {
                         x: Tokens.space-4;
-                        y: parent.send-create-y + 26px;
+                        y: parent.send-create-y + 34px;
                         width: parent.width - 16px;
                         height: 14px;
                         text: root.send-create-reason;
@@ -2109,6 +2133,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         Rectangle {
                                             width: 68px;
                                             height: 20px;
+                                            clip: true;
                                             border-radius: 3px;
                                             background: root.device-bypassed[idx] ? Tokens.line : Tokens.accent.with-alpha(0.25);
                                             border-width: 1px;
@@ -2136,7 +2161,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                                     font-family: Tokens.font-ui;
                                                     font-size: 10px;
                                                     color: Tokens.skin-text-body;
+                                                    overflow: elide;
+                                                    horizontal-stretch: 1;
                                                     vertical-alignment: center;
+                                                    accessible-role: text;
+                                                    accessible-id: "device-" + idx + "-bypass-label";
+                                                    accessible-label: root.device-bypassed[idx] ? @tr("启用设备") : @tr("旁通设备");
                                                 }
                                             }
                                             bypass_touch := TouchArea {
@@ -2155,6 +2185,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                             min-width: 64px;
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
+                                            accessible-role: text;
+                                            accessible-id: "device-" + idx + "-name";
+                                            accessible-label: dev_name;
                                         }
                                         if idx < root.device-live-notes.length && root.device-live-notes[idx] != "" : Text {
                                             text: root.device-live-notes[idx];
