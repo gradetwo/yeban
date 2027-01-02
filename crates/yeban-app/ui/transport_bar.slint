@@ -693,6 +693,22 @@ export component TransportHeaderBar inherits Rectangle {
             root.marker-rename-guard = false;
         }
     }
+    in-out property <bool> cue-rename-editing: false;
+    property <string> cue-rename-draft: "";
+    property <string> cue-rename-last-valid: "";
+    property <bool> cue-rename-guard: false;
+    changed cue-rename-draft => {
+        if (!root.cue-rename-guard) {
+            root.cue-rename-guard = true;
+            if (root.cue-rename-draft == ""
+                || root.cue-rename-validate(root.cue-rename-draft)) {
+                root.cue-rename-last-valid = root.cue-rename-draft;
+            } else {
+                root.cue-rename-draft = root.cue-rename-last-valid;
+            }
+            root.cue-rename-guard = false;
+        }
+    }
     in-out property <string> time-signature-display: "4/4";
     in-out property <bool> time-signature-editing: false;
     property <string> time-signature-draft: "4/4";
@@ -731,6 +747,14 @@ export component TransportHeaderBar inherits Rectangle {
             root.marker-rename-editing = true;
         }
     }
+    public function enter-cue-rename-edit() {
+        if (!root.cue-rename-editing) {
+            root.cue-rename-last-valid = "";
+            root.cue-rename-draft = "";
+            root.cue-rename-begin();
+            root.cue-rename-editing = true;
+        }
+    }
     in-out property <int> buffer-samples: 128;
 
     in property <bool> overflow: false;
@@ -765,6 +789,12 @@ export component TransportHeaderBar inherits Rectangle {
     callback marker-rename(string);
     callback marker-rename-paste-check() -> bool;
     callback marker-rename-validate(string) -> bool;
+    callback cue-add();
+    callback cue-delete();
+    callback cue-rename-begin();
+    callback cue-rename(string);
+    callback cue-rename-paste-check() -> bool;
+    callback cue-rename-validate(string) -> bool;
     callback request-focus-shortcut-layer();
     in property <[MarkerListItem]> marker-list;
     callback marker-jump-to(string);
@@ -1527,6 +1557,76 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
 
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "cue-add";
+                            accessible-label: @tr("添加 Cue");
+                            width: 42px; height: 24px;
+                            accessible-action-default => { root.cue-add(); }
+                            clicked => { root.cue-add(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "+Cue"; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } }
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "cue-rename";
+                            accessible-label: @tr("重命名当前 Cue");
+                            width: 42px; height: 24px;
+                            accessible-action-default => { root.enter-cue-rename-edit(); }
+                            clicked => { root.enter-cue-rename-edit(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: @tr("改Cue"); font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } }
+                        }
+                        ImeAwareTextInput {
+                            visible: root.cue-rename-editing;
+                            width: root.cue-rename-editing ? 90px : 0px;
+                            horizontal-alignment: left;
+                            font-family: Tokens.font-mono;
+                            font-size: 11px;
+                            single-line: true;
+                            text <=> root.cue-rename-draft;
+                            changed visible => {
+                                if (self.visible) {
+                                    self.focus();
+                                }
+                            }
+                            accessible-role: text-input;
+                            accessible-id: "transport-cue-rename-field";
+                            accessible-label: @tr("Cue 新名称");
+                            accessible-value: root.cue-rename-draft;
+                            cancel-on-focus-loss: true;
+                            focus-loss-action => {
+                                root.cue-rename-draft = "";
+                                root.cue-rename-editing = false;
+                                root.request-focus-shortcut-layer();
+                            }
+                            accepted => {
+                                root.cue-rename(root.cue-rename-draft);
+                                root.cue-rename-editing = false;
+                                root.request-focus-shortcut-layer();
+                            }
+                            key-pressed(event) => {
+                                if ((event.modifiers.control || event.modifiers.meta)
+                                    && !event.modifiers.alt
+                                    && (event.text == "v" || event.text == "V")) {
+                                    root.cue-rename-paste-check() ? accept : reject;
+                                } else if (event.text == Key.Escape) {
+                                    root.cue-rename-draft = "";
+                                    root.cue-rename-editing = false;
+                                    root.request-focus-shortcut-layer();
+                                    accept;
+                                } else {
+                                    reject;
+                                }
+                            }
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "cue-delete";
+                            accessible-label: @tr("删除当前 Cue");
+                            width: 42px; height: 24px;
+                            accessible-action-default => { root.cue-delete(); }
+                            clicked => { root.cue-delete(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "-Cue"; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } }
                         }
                     }
 

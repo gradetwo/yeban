@@ -148,6 +148,10 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("workspace-export-stems-button", Button, "导出分轨 (Stems)..."),
                 ("transport-bpm-field", TextInput, "速度 BPM"),
                 ("transport-marker-rename-field", TextInput, "标记新名称"),
+                ("cue-add", Button, "添加 Cue"),
+                ("cue-rename", Button, "重命名当前 Cue"),
+                ("transport-cue-rename-field", TextInput, "Cue 新名称"),
+                ("cue-delete", Button, "删除当前 Cue"),
                 ("transport-timecode-field", TextInput, "主时间码输入"),
                 ("transport-branch-readout", Text, "当前分支（只读；分支切换未接线）"),
                 ("transport-tempo-value", Text, "走带 TEMPO 读数（两位小数）"),
@@ -3580,6 +3584,82 @@ mod tests {
             2,
             "marker add and move must both name the occupying marker"
         );
+    }
+
+    /// T-FIX-2020935: 播放条必须提供可发现的 placement cue 新建/重命名/
+    /// 删除入口与编辑框（确认提交、Esc 取消、超长粘贴/草稿回退），并转发
+    /// 到宿主以 SetClipPlacementCue 真实写入工程；任一控件、转发、宿主回调
+    /// 或写入操作缺失，本判据变红。
+    #[test]
+    fn placement_cue_gui_crud_wiring_pin() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        for id in [
+            "cue-add",
+            "cue-rename",
+            "transport-cue-rename-field",
+            "cue-delete",
+        ] {
+            assert!(
+                transport_bar.contains(&format!("accessible-id: \"{id}\";")),
+                "transport_bar.slint missing placement cue control {id}"
+            );
+        }
+        for callback in [
+            "callback cue-add();",
+            "callback cue-delete();",
+            "callback cue-rename-begin();",
+            "callback cue-rename(string);",
+            "callback cue-rename-paste-check() -> bool;",
+            "callback cue-rename-validate(string) -> bool;",
+        ] {
+            assert!(
+                transport_bar.contains(callback),
+                "transport_bar.slint missing {callback}"
+            );
+        }
+        let field_at = transport_bar
+            .find("accessible-id: \"transport-cue-rename-field\";")
+            .expect("transport_bar.slint missing cue rename field");
+        let field = &transport_bar[field_at..transport_bar.len().min(field_at + 2200)];
+        assert!(
+            field.contains("root.cue-rename(root.cue-rename-draft);")
+                && field.contains("root.cue-rename-paste-check() ? accept : reject;")
+                && field.contains("event.text == Key.Escape"),
+            "cue rename field must guard paste, submit, and cancel on Esc"
+        );
+        assert!(
+            transport_bar.contains("root.cue-rename-validate(root.cue-rename-draft)"),
+            "cue rename draft changes must validate through the host"
+        );
+        let app = include_str!("../ui/app.slint");
+        for forward in [
+            "cue-add => { root.cue-add(); }",
+            "cue-delete => { root.cue-delete(); }",
+            "cue-rename-begin => { root.cue-rename-begin(); }",
+            "cue-rename(value) => { root.cue-rename(value); }",
+            "cue-rename-paste-check() => { return root.cue-rename-paste-check(); }",
+            "cue-rename-validate(value) => { return root.cue-rename-validate(value); }",
+        ] {
+            assert!(
+                app.contains(forward),
+                "app.slint missing forward: {forward}"
+            );
+        }
+        let host = include_str!("host/devices_transport.rs");
+        for wiring in [
+            "ui.on_cue_add({",
+            "ui.on_cue_rename_begin({",
+            "ui.on_cue_rename_validate({",
+            "ui.on_cue_rename_paste_check({",
+            "ui.on_cue_rename({",
+            "ui.on_cue_delete({",
+            "Op::SetClipPlacementCue",
+        ] {
+            assert!(
+                host.contains(wiring),
+                "host placement cue wiring missing: {wiring}"
+            );
+        }
     }
 
     /// T-FIX-2021355: 打开标记重命名编辑（内联入口与溢出层输入框
