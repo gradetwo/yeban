@@ -3345,6 +3345,48 @@ pub(super) fn preset_list_hook() -> Option<PresetListHook> {
     lock_recovering(&PRESET_LIST_HOOK).clone()
 }
 
+/// 原生预设库空态理由（T-FIX-2021405）：有条目但搜索无匹配时点名关键词
+/// 与总数并引导清空，**不得**误报采样库未安装；真空库才按未安装与
+/// 用户库为空区分。口径与左栏浏览器 [`crate::bridge::sidebar_no_match_reason`] 一致。
+#[must_use]
+pub fn preset_library_empty_reason(query: &str, total: usize, sample_missing: bool) -> String {
+    let query = query.trim();
+    if total > 0 && !query.is_empty() {
+        crate::bridge::sidebar_no_match_reason(query, total)
+    } else if sample_missing {
+        "采样库未安装；下载后工厂乐器预制会出现在这里。".to_owned()
+    } else {
+        "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。".to_owned()
+    }
+}
+
+/// 预设库搜索过滤（T-FIX-2021405）：空查询恢复全量，非空按
+/// 名称、乐器、详情、类型与 id 大小写不敏感子串匹配。
+#[must_use]
+pub fn filter_preset_rows(
+    rows: &[crate::ui::PresetRowData],
+    query: &str,
+) -> Vec<crate::ui::PresetRowData> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return rows.to_vec();
+    }
+    rows.iter()
+        .filter(|row| {
+            [
+                row.name.as_str(),
+                row.instrument.as_str(),
+                row.detail.as_str(),
+                row.kind.as_str(),
+                row.id.as_str(),
+            ]
+            .iter()
+            .any(|field| field.to_lowercase().contains(&needle))
+        })
+        .cloned()
+        .collect()
+}
+
 /// **原生预设库的 GUI 接线（T-FIX-77）**。
 #[cfg(feature = "in-process-mcp")]
 pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
@@ -3490,31 +3532,16 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ))
     }
 
-    fn filter_rows(
-        rows: &[crate::ui::PresetRowData],
+    fn publish_rows(
+        ui: &MainWindow,
+        rows: Vec<crate::ui::PresetRowData>,
+        total: usize,
         query: &str,
-    ) -> Vec<crate::ui::PresetRowData> {
-        let needle = query.trim().to_lowercase();
-        if needle.is_empty() {
-            return rows.to_vec();
-        }
-        rows.iter()
-            .filter(|row| {
-                [
-                    row.name.as_str(),
-                    row.instrument.as_str(),
-                    row.detail.as_str(),
-                    row.kind.as_str(),
-                    row.id.as_str(),
-                ]
-                .iter()
-                .any(|field| field.to_lowercase().contains(&needle))
-            })
-            .cloned()
-            .collect()
-    }
-
-    fn publish_rows(ui: &MainWindow, rows: Vec<crate::ui::PresetRowData>) {
+    ) {
+        ui.set_preset_empty_reason(
+            preset_library_empty_reason(query, total, ui.get_preset_sample_library_missing())
+                .into(),
+        );
         if !update_model_in_place(&ui.get_preset_rows(), &rows, |c, v| c == v, Clone::clone) {
             ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
         }
@@ -3604,7 +3631,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
                                 .clone();
-                            publish_rows(&ui, filter_rows(&rows, &query));
+                            publish_rows(
+                                &ui,
+                                filter_preset_rows(&rows, &query),
+                                rows.len(),
+                                &query,
+                            );
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
@@ -3613,6 +3645,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
                                 .clear();
+                            ui.set_preset_empty_reason("".into());
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
@@ -3679,7 +3712,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let ui = upgrade_ui!(weak);
             *search_query.lock().unwrap_or_else(|e| e.into_inner()) = query.to_string();
             let rows = all_rows.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            publish_rows(&ui, filter_rows(&rows, query.as_str()));
+            publish_rows(
+                &ui,
+                filter_preset_rows(&rows, query.as_str()),
+                rows.len(),
+                query.as_str(),
+            );
         });
     }
 
@@ -3940,7 +3978,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             ui.set_preset_sample_library_message(message.into());
                             *all_rows_bg.lock().unwrap_or_else(|e| e.into_inner()) = rows.clone();
                             let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                            publish_rows(&ui, filter_rows(&rows, &query));
+                            publish_rows(
+                                &ui,
+                                filter_preset_rows(&rows, &query),
+                                rows.len(),
+                                &query,
+                            );
                         }
                         let mut saved_msg = format!(
                             "已另存「{}」到用户库{}",
@@ -7771,7 +7814,13 @@ pub fn wire_module_actions_with_shared(
             }
             // T-FIX-2019878 G：参数校验先于覆盖确认——采样率/位深组合非法时
             // 先报参数错误（带稳定错误码，D），不得先问覆盖。
-            let param_rejection = if wav_options.sample_rate != project.sample_rate().hz() {
+            // T-FIX-2021407：文件名平台校验同样先于覆盖确认——非法名（如冒号）
+            // 响亮拒绝且零残留，不得先问覆盖、更不得建临时文件后失败。
+            let param_rejection = if let Err(error) =
+                crate::export_wav::ensure_export_file_name_valid(&target)
+            {
+                Some(error)
+            } else if wav_options.sample_rate != project.sample_rate().hz() {
                 Some(crate::export_wav::WavExportError::SampleRateMismatch {
                     requested: wav_options.sample_rate,
                     project: project.sample_rate().hz(),
@@ -12140,5 +12189,57 @@ mod lock_recovering_tests {
         assert_eq!(*lock_recovering(&mutex), 42);
         *lock_recovering(&mutex) = 7;
         assert_eq!(*lock_recovering(&mutex), 7);
+    }
+}
+
+/// T-FIX-2021405：预设库搜索无匹配、真空库未安装、清空恢复三态。
+#[cfg(test)]
+mod preset_search_empty_tests {
+    use super::{filter_preset_rows, preset_library_empty_reason};
+
+    fn rows(count: usize) -> Vec<crate::ui::PresetRowData> {
+        (0..count)
+            .map(|index| crate::ui::PresetRowData {
+                id: format!("factory-{index}").into(),
+                name: format!("工厂预设 {index}").into(),
+                detail: "钢琴 · 0 个宏 · 0 条发送".into(),
+                kind: "factory".into(),
+                instrument: "钢琴".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn search_no_match_names_query_and_total_not_sample_library() {
+        let all = rows(7);
+        assert!(filter_preset_rows(&all, "zzzz不存在关键词").is_empty());
+        // 即使采样库同时未安装，有条目时的无匹配也只报搜索口径。
+        let reason = preset_library_empty_reason("zzzz不存在关键词", all.len(), true);
+        assert_eq!(
+            reason,
+            "没有匹配「zzzz不存在关键词」的条目（本类共 7 条；清空搜索框回到全部）"
+        );
+        assert!(!reason.contains("采样库未安装"));
+    }
+
+    #[test]
+    fn truly_empty_library_reports_sample_library_not_installed() {
+        assert!(filter_preset_rows(&[], "zzzz").is_empty());
+        assert_eq!(
+            preset_library_empty_reason("zzzz", 0, true),
+            "采样库未安装；下载后工厂乐器预制会出现在这里。"
+        );
+        assert_eq!(
+            preset_library_empty_reason("", 0, false),
+            "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。"
+        );
+    }
+
+    #[test]
+    fn clearing_search_restores_all_rows() {
+        let all = rows(7);
+        assert!(filter_preset_rows(&all, "zzzz不存在关键词").is_empty());
+        assert_eq!(filter_preset_rows(&all, "").len(), 7);
+        assert_eq!(filter_preset_rows(&all, "  ").len(), 7);
     }
 }

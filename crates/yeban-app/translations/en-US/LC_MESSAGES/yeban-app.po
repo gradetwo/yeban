@@ -8960,3 +8960,9 @@ msgstr "Velocity batch adjust: {} note(s) clamped at the maximum 127; relative v
 
 msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
 msgstr "Velocity batch adjust: {} note(s) clamped at the minimum 0; relative velocity differences were compressed"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Export rejected: the target file name `{}` is not valid ({}). Rename the file and retry — no bytes were written and no temporary file was left behind."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Rename the export file to a valid name and retry."

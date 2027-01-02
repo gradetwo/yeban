@@ -1342,6 +1342,7 @@ export component MainWindow inherits Window {
     in-out property <string> template-chooser-scan-summary: "";
     in-out property <string> template-chooser-search-text: "";
     in-out property <[PresetRowData]> preset-rows: [];
+    in-out property <string> preset-empty-reason: "";
     in-out property <bool> preset-library-open: false;
     in-out property <string> preset-current-track: "";
     in-out property <bool> preset-has-current: false;
@@ -4519,6 +4520,7 @@ export component MainWindow inherits Window {
             width: root.width;
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             rows: root.preset-rows;
+            empty-reason: root.preset-empty-reason;
             current-track: root.preset-current-track;
             has-current-preset: root.preset-has-current;
             current-bypassed: root.preset-current-bypassed;

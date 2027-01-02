@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
-use yeban_model::path_limits::windows_path_limit_violation;
+use yeban_model::path_limits::{windows_file_name_violation, windows_path_limit_violation};
 
 use crate::dither::{BitDepth, PcmBuffer};
 use crate::rf64::{ContainerKind, ContainerPlan, PcmFormat, requires_rf64};
@@ -480,10 +480,24 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
     Ok(path.with_file_name(temp_name))
 }
 
-/// 按临时路径的实际长度判 Windows `MAX_PATH`；非 Windows 或未超限时放行。
+/// 落盘前判据：Windows 上先校验目标文件名本身（非法字符/保留名/尾随点空格），
+/// 再按临时路径的实际长度判 `MAX_PATH`；非 Windows 时放行（冒号等在 POSIX 合法）。
+///
+/// 文件名校验必须在创建临时文件**之前**：临时名由目标文件名拼成，冒号在 NTFS
+/// 上会被解释为备用数据流（ADS）分隔符，先建临时文件会留下 0 B 主文件与
+/// ADS 临时 WAV，失败清理也删不干净（T-FIX-2021407）。
 fn check_wav_target_path(target: &Path, temporary: &Path) -> Result<(), WavPublishError> {
     if !cfg!(windows) {
         return Ok(());
+    }
+    if let Some(file_name) = target.file_name().and_then(|name| name.to_str())
+        && let Some(reason) = windows_file_name_violation(file_name)
+    {
+        return Err(WavPublishError::Write(WavError::Io {
+            path: target.to_path_buf(),
+            action: "校验导出文件名",
+            detail: format!("导出被拒绝：{reason}；请更换文件名后重试，未写任何字节"),
+        }));
     }
     let Some(length) = windows_path_limit_violation(temporary) else {
         return Ok(());

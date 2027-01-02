@@ -10391,6 +10391,9 @@ pub(super) fn export_wav_failure_next(
         crate::export_wav::WavExportError::PathTooLong { .. } => {
             crate::i18n::tr_in(lang, "缩短导出目录或文件名后重试。")
         }
+        crate::export_wav::WavExportError::InvalidFileName { .. } => {
+            crate::i18n::tr_in(lang, "更换为合法的导出文件名后重试。")
+        }
         crate::export_wav::WavExportError::Render(_)
         | crate::export_wav::WavExportError::Engine(_) => crate::i18n::tr_in(
             lang,
