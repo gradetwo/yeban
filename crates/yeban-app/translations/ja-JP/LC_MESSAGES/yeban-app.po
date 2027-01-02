@@ -9205,3 +9205,20 @@ msgstr "セクション編集: {} ステップ"
 
 msgid "场景级编辑: {} 步"
 msgstr "シーン編集: {} ステップ"
+
+# --- placement cue GUI (T-FIX-2020935) ---
+msgid "添加 Cue"
+msgstr "Cueを追加"
+
+msgid "重命名当前 Cue"
+msgstr "現在のCue名を変更"
+
+msgid "Cue 新名称"
+msgstr "Cueの新しい名前"
+
+msgid "删除当前 Cue"
+msgstr "現在のCueを削除"
+
+msgid "改Cue"
+msgstr "Cue名変更"
+

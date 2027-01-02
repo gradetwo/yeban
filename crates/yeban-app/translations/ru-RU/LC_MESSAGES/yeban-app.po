@@ -9206,3 +9206,20 @@ msgstr "Редактирование секции: {} шагов"
 
 msgid "场景级编辑: {} 步"
 msgstr "Редактирование сцены: {} шагов"
+
+# --- placement cue GUI (T-FIX-2020935) ---
+msgid "添加 Cue"
+msgstr "Добавить Cue"
+
+msgid "重命名当前 Cue"
+msgstr "Переименовать текущий Cue"
+
+msgid "Cue 新名称"
+msgstr "Новое имя Cue"
+
+msgid "删除当前 Cue"
+msgstr "Удалить текущий Cue"
+
+msgid "改Cue"
+msgstr "Переименовать Cue"
+
