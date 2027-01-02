@@ -920,12 +920,12 @@ pub const CUSTOM_SFZ_INSTRUMENT_SLUG: &str = "custom-sfz";
 pub fn is_internal_instrument_slug(slug: &str) -> bool {
     matches!(
         slug,
-        "internal" | "yeban-synth" | "yeban-modal" | "yeban-drums"
+        "internal" | "yeban-synth" | "yeban-modal" | "yeban-folk" | "yeban-drums"
     )
 }
 
 /// 工厂预制的标识（内置零下载音源 + 已登记 SFZ 乐器多风格预制；与 `assets/presets/` 目录的对账判据在 yeban-mcp）。
-pub const FACTORY_PRESET_IDS: [&str; 233] = [
+pub const FACTORY_PRESET_IDS: [&str; 279] = [
     // 内置合成器（yeban-synth，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -1168,6 +1168,53 @@ pub const FACTORY_PRESET_IDS: [&str; 233] = [
     "sys:yeban-synth:trombone-warm",
     "sys:yeban-synth:english-horn-warm",
     "sys:yeban-modal:xylophone-bright",
+    // 46 件耦合物理建模乐器（39 民乐/唐乐 yeban-folk + 7 西方耦合引擎 yeban-modal）
+    "sys:yeban-folk:erhu-concert",
+    "sys:yeban-folk:morin-khuur",
+    "sys:yeban-folk:dizi-qudi",
+    "sys:yeban-folk:xiao-bamboo",
+    "sys:yeban-folk:taoxun-vessel",
+    "sys:yeban-folk:guqin-silk",
+    "sys:yeban-folk:pipa-lute",
+    "sys:yeban-folk:suona-shawm",
+    "sys:yeban-folk:zhongruan-lute",
+    "sys:yeban-folk:sanxian-lute",
+    "sys:yeban-folk:miao-datongxiao",
+    "sys:yeban-folk:lusheng-reedpipe",
+    "sys:yeban-folk:hulusi-gourd",
+    "sys:yeban-folk:bawu-reedpipe",
+    "sys:yeban-folk:bianzhong-bell",
+    "sys:yeban-folk:bianqing-chime",
+    "sys:yeban-folk:guzheng-silk",
+    "sys:yeban-folk:tang-quxiang-pipa",
+    "sys:yeban-folk:tang-wuxian-pipa",
+    "sys:yeban-folk:tang-hengdi",
+    "sys:yeban-folk:tang-paiban",
+    "sys:yeban-folk:tang-geban",
+    "sys:yeban-folk:tang-se",
+    "sys:yeban-folk:tang-konghou",
+    "sys:yeban-folk:tang-bili",
+    "sys:yeban-folk:tang-qiangdi",
+    "sys:yeban-folk:tang-sheng",
+    "sys:yeban-folk:tang-fangxiang",
+    "sys:yeban-folk:tang-jiegu",
+    "sys:yeban-folk:tang-zheng",
+    "sys:yeban-folk:tang-ruanxian",
+    "sys:yeban-folk:tang-paixiao",
+    "sys:yeban-folk:tang-dongxiao",
+    "sys:yeban-folk:tang-tongbo",
+    "sys:yeban-folk:tang-maoyuangu",
+    "sys:yeban-folk:tang-dutangu",
+    "sys:yeban-folk:tang-dalagu",
+    "sys:yeban-folk:tang-jilougu",
+    "sys:yeban-folk:tang-bei",
+    "sys:yeban-modal:coupled-concert-grand",
+    "sys:yeban-modal:coupled-nylon-guitar",
+    "sys:yeban-modal:coupled-rosewood-marimba",
+    "sys:yeban-modal:coupled-rhodes-tine",
+    "sys:yeban-modal:coupled-chamber-cello",
+    "sys:yeban-modal:coupled-bronze-bell",
+    "sys:yeban-modal:coupled-concert-timpani",
 ];
 
 /// 某标识是不是工厂预制之一。
@@ -1182,6 +1229,7 @@ pub fn default_preset_id_for_instrument(slug: &str) -> Option<&'static str> {
     match slug {
         "yeban-synth" => Some("sys:yeban-synth:warm-analog-pad"),
         "yeban-modal" => Some("sys:yeban-modal:plucked-string"),
+        "yeban-folk" => Some("sys:yeban-folk:erhu-concert"),
         "yeban-drums" => Some("sys:yeban-drums:drums-pop-punchy"),
         "salamander-grand" => Some("sys:salamander-grand:piano-warm-room"),
         "karoryfer-bigcat-cello" => Some("sys:karoryfer-bigcat-cello:cello-warm-hall"),

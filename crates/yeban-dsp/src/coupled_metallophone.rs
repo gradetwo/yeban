@@ -149,6 +149,7 @@ struct BianzhongSlot {
     mallet_amp: f32,
     mallet_lp: f32,
     rng: u32,
+    freq_hz: f32,
     age_s: f32,
     active: bool,
 }
@@ -162,6 +163,7 @@ impl BianzhongSlot {
             mallet_amp: 0.0,
             mallet_lp: 0.0,
             rng: seed,
+            freq_hz: 0.0,
             age_s: 10.0,
             active: false,
         }
@@ -339,8 +341,23 @@ impl CoupledBianzhongEngine {
 
     /// 指定击位敲击编钟（`strike_pos`: `0.0` 正鼓隧音 / `1.0` 侧鼓鼓音）。
     pub fn strike_at(&mut self, freq_hz: f32, velocity: f32, strike_pos: f32) {
-        let idx = self.next_slot % self.slots.len();
-        self.next_slot = (idx + 1) % self.slots.len();
+        let f_clamped = freq_hz.clamp(65.0, 2200.0);
+        // 同音高钟体连击时复用并适度阻尼原余振（模拟钟槌触钟抑振），防止多副本同相叠加破音
+        let reuse = self.slots.iter().position(|s| {
+            s.active && s.freq_hz > 20.0 && libm::fabsf(s.freq_hz - f_clamped) / f_clamped < 0.03
+        });
+        let idx = if let Some(i) = reuse {
+            for m in &mut self.slots[i].modes {
+                m.re *= 0.52;
+                m.im *= 0.52;
+            }
+            i
+        } else {
+            let i = self.next_slot % self.slots.len();
+            self.next_slot = (i + 1) % self.slots.len();
+            i
+        };
+        self.slots[idx].freq_hz = f_clamped;
         self.slots[idx].strike(freq_hz, velocity, strike_pos, &self.params, self.fs);
     }
 
@@ -378,6 +395,7 @@ struct BianqingSlot {
     click_amp: f32,
     click_hp_prev: f32,
     rng: u32,
+    freq_hz: f32,
     age_s: f32,
     active: bool,
 }
@@ -391,6 +409,7 @@ impl BianqingSlot {
             click_amp: 0.0,
             click_hp_prev: 0.0,
             rng: seed,
+            freq_hz: 0.0,
             age_s: 10.0,
             active: false,
         }
@@ -540,8 +559,22 @@ impl CoupledBianqingEngine {
 
     /// 敲击编磬。
     pub fn strike(&mut self, freq_hz: f32, velocity: f32) {
-        let idx = self.next_slot % self.slots.len();
-        self.next_slot = (idx + 1) % self.slots.len();
+        let f_clamped = freq_hz.clamp(196.0, 3600.0);
+        let reuse = self.slots.iter().position(|s| {
+            s.active && s.freq_hz > 20.0 && libm::fabsf(s.freq_hz - f_clamped) / f_clamped < 0.03
+        });
+        let idx = if let Some(i) = reuse {
+            for m in &mut self.slots[i].modes {
+                m.re *= 0.52;
+                m.im *= 0.52;
+            }
+            i
+        } else {
+            let i = self.next_slot % self.slots.len();
+            self.next_slot = (i + 1) % self.slots.len();
+            i
+        };
+        self.slots[idx].freq_hz = f_clamped;
         self.slots[idx].strike(freq_hz, velocity, &self.params, self.fs);
     }
 
@@ -626,8 +659,8 @@ impl Default for TangFangxiangParams {
     fn default() -> Self {
         // 40 维 HL 标定参数（loss=0.000，清脆铁板弯曲泛音 + 线性动态裕度）
         Self {
-            base_t60_s: 1.950,
-            hi_damp_exp: 0.560,
+            base_t60_s: 2.550,
+            hi_damp_exp: 0.440,
             mallet_ms: 0.75,
             mallet_bright: 0.94,
             mallet_gain: 0.820,
@@ -888,8 +921,8 @@ impl Default for TangTongboParams {
         // 40 维 HL 标定 + 审听青铜钹体泛音与高频沙响平衡（增强1.5-6kHz铜体，收敛>8kHz刺耳白噪）
         Self {
             nominal_f0: 520.0,
-            base_t60_s: 1.620,
-            wash_t60_s: 0.760,
+            base_t60_s: 2.650,
+            wash_t60_s: 1.480,
             wash_gain: 0.720,
             modal_gain: 1.850,
             out_lp_alpha: 0.560,
@@ -979,7 +1012,7 @@ impl TongboSlot {
                 continue;
             }
             let w = core::f32::consts::TAU * freq / sr;
-            let t60_i = (base_t60 / libm::powf(TONGBO_RATIOS[i], 0.45)).clamp(0.08, base_t60);
+            let t60_i = (base_t60 / libm::powf(TONGBO_RATIOS[i], 0.32)).clamp(0.12, base_t60);
             let r = libm::expf(-6.907_755_4 / (t60_i * sr).max(32.0)).clamp(0.92, 0.999_92);
             // 中高频密集金属泛音峰（1.8..6.5 kHz 最亮）
             let band_shape = if freq < 900.0 {

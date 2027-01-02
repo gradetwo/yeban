@@ -2839,7 +2839,7 @@ impl CoupledTangZhengEngine {
     /// 公共物理建模接口/参数。
     // 40 维 HL 标定参数（loss=0.003，温润唐制十三弦丝弦余韵）
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.99404,
+        loop_gain: 0.99635,
         lp_alpha: 0.14637,
         pluck_pos: 0.19791,
         hardness: 0.48127,

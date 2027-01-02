@@ -7986,6 +7986,32 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         | "ride_decay_s"
         | "bass808_decay_s" => (0.0001, 8.0, false),
         "clap_burst_spacing_s" => (0.001, 0.2, false),
+        "folk_preset" | "folk_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::FOLK_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
+        "folk_morph" | "modal_morph" | "synth_morph" => (0.0, 1.0, false),
+        "folk_brightness"
+        | "folk_warmth"
+        | "folk_expressiveness"
+        | "folk_air_rosin"
+        | "timbre_brightness"
+        | "timbre_warmth"
+        | "timbre_hardness"
+        | "timbre_decay"
+        | "timbre_punch"
+        | "timbre_motion" => (-1.0, 1.0, false),
+        "modal_preset" | "modal_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::MODAL_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
+        "synth_preset" | "synth_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::SYNTH_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
         _ if yeban_model::drums::note_slot(lower.as_str()).is_some()
             || yeban_model::drums::extra_note_slot(lower.as_str()).is_some() =>
         {
