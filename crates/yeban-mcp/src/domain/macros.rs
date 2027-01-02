@@ -321,6 +321,20 @@ fn plan_inner(
             final_level = final_level.clamp(0.0, 1.0);
         }
         validate_macro_cascade_endpoint(project, target, final_level)?;
+        // A mapping that is new at this index (retargeted, depth-changed
+        // or newly added) has no previous cascade position on this
+        // target: its lane must start at the target's static baseline
+        // (the macro-at-0 position), like a fresh mapping. Starting it
+        // at baseline + old_value * depth while the macro sits away
+        // from 0 bakes a flat lane at the endpoint and poisons the
+        // baseline (T-FIX-2021453).
+        let fresh_mapping = rebind
+            && macro_parameter
+                .mappings
+                .get(mapping_index)
+                .is_none_or(|old| {
+                    old.target != mapping.target || old.depth.to_bits() != mapping.depth.to_bits()
+                });
         for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
             let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
             let old_point = target_track
@@ -328,7 +342,9 @@ fn plan_inner(
                 .and_then(|lane| lane.points.get(&point_id))
                 .copied();
             let raw_level = if step == 0 {
-                if recompute_start {
+                if fresh_mapping {
+                    baseline
+                } else if recompute_start {
                     baseline + old_value * mapping.depth
                 } else {
                     old_point.map_or(baseline + old_value * mapping.depth, |point| point.value)
@@ -639,6 +655,137 @@ mod tests {
         rebind(&mut project, &track_id, 0.5, Vec::new()).expect("clear contrast");
         rebind(&mut project, &track_id, 0.5, volume_mapping(track_id))
             .expect("set after clear contrast");
+        project.validate().expect("project stays valid");
+    }
+
+    fn cascade_lane_values(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        target: AutomationTarget,
+    ) -> (f32, f32) {
+        let lane = project.tracks[&track_id]
+            .automation_lanes
+            .get(&target)
+            .expect("cascade lane");
+        (
+            lane.points[&macro_cascade_point_id(track_id, 0, 0, 0)].value,
+            lane.points[&macro_cascade_point_id(track_id, 0, 0, 1)].value,
+        )
+    }
+
+    /// T-FIX-2021453: retargeting at macro value 0.5 must capture the new
+    /// target's static baseline as the lane start, not bake a flat lane at
+    /// baseline + depth * value.
+    #[test]
+    fn t2021453_retarget_at_nonzero_value_captures_new_target_baseline() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("non-master track");
+        {
+            let track = project.tracks.get_mut(&track_id).expect("track");
+            track.volume_db = -12.0;
+            track.pan = 0.0;
+            track.macros = vec![MacroParameter {
+                name: "source".to_owned(),
+                value: 0.0,
+                mappings: volume_mapping(track_id),
+            }];
+        }
+        let sweep = plan(&project, &track_id, 0, 0.5).expect("initial sweep");
+        apply(&sweep, &mut project);
+        assert_eq!(
+            cascade_lane_values(
+                &project,
+                track_id,
+                AutomationTarget::TrackVolume { track_id }
+            ),
+            (-12.0, -7.0),
+            "fresh volume mapping sweeps from its baseline"
+        );
+        rebind(
+            &mut project,
+            &track_id,
+            0.5,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackPan { track_id },
+                depth: 0.8,
+            }],
+        )
+        .expect("retarget at value 0.5");
+        assert_eq!(
+            cascade_lane_values(&project, track_id, AutomationTarget::TrackPan { track_id }),
+            (0.0, 0.4),
+            "retargeted pan lane starts at the pan baseline, not flat at 0.4"
+        );
+        project.validate().expect("project stays valid");
+    }
+
+    /// T-FIX-2021453 cross-target face: retarget at value 1, then sweep
+    /// back to 0; the endpoint returns to the new target's baseline.
+    #[test]
+    fn t2021453_retarget_at_value_one_then_sweep_to_zero_returns_to_baseline() {
+        let (mut project, track_id) = pan_mapped_project(false);
+        project.tracks.get_mut(&track_id).expect("track").volume_db = -10.0;
+        let sweep = plan(&project, &track_id, 0, 1.0).expect("sweep to 1");
+        apply(&sweep, &mut project);
+        rebind(&mut project, &track_id, 1.0, volume_mapping(track_id))
+            .expect("retarget at value 1");
+        assert_eq!(
+            cascade_lane_values(
+                &project,
+                track_id,
+                AutomationTarget::TrackVolume { track_id }
+            ),
+            (-10.0, 0.0),
+            "retargeted volume lane spans baseline to baseline + depth"
+        );
+        let back = plan(&project, &track_id, 0, 0.0).expect("sweep back to 0");
+        apply(&back, &mut project);
+        assert_eq!(
+            cascade_lane_values(
+                &project,
+                track_id,
+                AutomationTarget::TrackVolume { track_id }
+            ),
+            (0.0, -10.0),
+            "sweep to macro 0 ends at the volume baseline"
+        );
+        project.validate().expect("project stays valid");
+    }
+
+    /// Contrast: an unchanged mapping still starts a sweep at the previous
+    /// macro position, and a depth-only change re-captures the baseline.
+    #[test]
+    fn t2021453_unchanged_mapping_sweep_and_depth_change_contrast() {
+        let (mut project, track_id) = pan_mapped_project(true);
+        project.tracks.get_mut(&track_id).expect("track").pan = 0.0;
+        let sweep = plan(&project, &track_id, 0, 0.0).expect("sweep back");
+        apply(&sweep, &mut project);
+        assert_eq!(
+            cascade_lane_values(&project, track_id, AutomationTarget::TrackPan { track_id }),
+            (0.25, 0.0),
+            "unchanged mapping starts at the previous position"
+        );
+        let up = plan(&project, &track_id, 0, 0.5).expect("sweep up again");
+        apply(&up, &mut project);
+        rebind(
+            &mut project,
+            &track_id,
+            0.5,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackPan { track_id },
+                depth: 0.8,
+            }],
+        )
+        .expect("depth-only change at value 0.5");
+        assert_eq!(
+            cascade_lane_values(&project, track_id, AutomationTarget::TrackPan { track_id }),
+            (0.0, 0.4),
+            "depth change re-captures the baseline as lane start"
+        );
         project.validate().expect("project stays valid");
     }
 
