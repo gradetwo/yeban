@@ -9287,3 +9287,14 @@ msgstr "MIN"
 
 msgid "上限"
 msgstr "MAX"
+msgid "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）"
+msgstr " ({} Elemente nicht importiert: {} Klassen/{} Elemente ignoriert, {} Klassen/{} Elemente nicht unterstützt; \"Details\" zeigt die Liste)"
+
+msgid "收起详情"
+msgstr "Details ausblenden"
+
+msgid "查看 MusicXML 导入损耗详情"
+msgstr "MusicXML-Importverluste anzeigen"
+
+msgid "收起 MusicXML 导入损耗详情"
+msgstr "MusicXML-Importverluste ausblenden"

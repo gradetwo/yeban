@@ -8885,14 +8885,62 @@ pub fn wire_module_actions_with_shared(
                                     skips.detail
                                 )
                             });
-                    let receipt = module_receipt(action, &fields);
-                    let alert = if skip_alert.is_empty() {
+                    let alert = if action == "import-musicxml" {
+                        let (
+                            ignored_classes,
+                            ignored_occurrences,
+                            unsupported_classes,
+                            unsupported_occurrences,
+                        ) = report
+                            .skipped_elements
+                            .as_ref()
+                            .map_or((0, 0, 0, 0), |skips| {
+                                (
+                                    skips.ignored_classes,
+                                    skips.ignored_occurrences,
+                                    skips.unsupported_classes,
+                                    skips.unsupported_occurrences,
+                                )
+                            });
+                        let loss_total = report.losses.musicxml_loss_total(
+                            report.lyrics,
+                            usize::try_from(ignored_occurrences).unwrap_or(usize::MAX),
+                            usize::try_from(unsupported_occurrences).unwrap_or(usize::MAX),
+                        );
+                        fields.push(format!("lossTotal={loss_total}"));
+                        fields.push(format!("ignoredElements={ignored_classes}"));
+                        fields.push(format!("ignoredOccurrences={ignored_occurrences}"));
+                        fields.push(format!("unsupportedElements={unsupported_classes}"));
+                        fields.push(format!("unsupportedOccurrences={unsupported_occurrences}"));
+                        if loss_total == 0 {
+                            String::new()
+                        } else {
+                            let (ignored_detail, unsupported_detail) = report
+                                .skipped_elements
+                                .as_ref()
+                                .map_or((String::new(), String::new()), |skips| {
+                                    (
+                                        skips.ignored_detail.clone(),
+                                        skips.unsupported_detail.clone(),
+                                    )
+                                });
+                            let other_detail = if loss_line.is_empty() {
+                                "losses=none".to_owned()
+                            } else {
+                                format!("losses={loss_line}")
+                            };
+                            format!(
+                                "lossTotal={loss_total} ignoredElements={ignored_classes} ignoredOccurrences={ignored_occurrences} unsupportedElements={unsupported_classes} unsupportedOccurrences={unsupported_occurrences} · {other_detail} · ignoredDetail={ignored_detail} · unsupportedDetail={unsupported_detail}"
+                            )
+                        }
+                    } else if skip_alert.is_empty() {
                         loss_line.clone()
                     } else if loss_line.is_empty() {
                         skip_alert
                     } else {
                         format!("{skip_alert} {loss_line}")
                     };
+                    let receipt = module_receipt(action, &fields);
                     (receipt, true, alert)
                 }
                 Err((msg, next)) => (

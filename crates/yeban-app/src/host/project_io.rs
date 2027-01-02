@@ -11724,6 +11724,24 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    let import_musicxml_clause = if ok
+        && action == "import-musicxml"
+        && field("lossTotal")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0)
+            > 0
+    {
+        crate::trf!(
+            "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）",
+            field("lossTotal").unwrap_or_else(|| "0".to_owned()),
+            field("ignoredElements").unwrap_or_else(|| "0".to_owned()),
+            field("ignoredOccurrences").unwrap_or_else(|| "0".to_owned()),
+            field("unsupportedElements").unwrap_or_else(|| "0".to_owned()),
+            field("unsupportedOccurrences").unwrap_or_else(|| "0".to_owned()),
+        )
+    } else {
+        String::new()
+    };
     let master_clause = if ok && action == "export-stems" {
         let skipped_master = field("skipped_master")
             .and_then(|value| value.parse::<usize>().ok())
@@ -11773,11 +11791,11 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{import_musicxml_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
         )
     } else {
         format!(
-            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{import_musicxml_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
         )
     }
 }
@@ -11817,6 +11835,7 @@ pub(super) fn apply_module_receipt_with_alerts(
     ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
+    ui.set_module_import_losses_open(false);
     sync_sfz_load_details(ui, receipt);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());

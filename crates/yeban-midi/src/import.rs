@@ -299,6 +299,21 @@ impl MidiImportLosses {
             + self.unmapped_program_changes
     }
 
+    /// MusicXML `lossTotal` 的唯一口径（MCP 与 GUI 共用）：导入损失 +
+    /// 未归属歌词 + 容错忽略元素出现次数 + 未支持元素出现次数。
+    #[must_use]
+    pub fn musicxml_loss_total(
+        &self,
+        lyrics: MidiLyricCounts,
+        ignored_occurrences: usize,
+        unsupported_occurrences: usize,
+    ) -> usize {
+        self.loss_total()
+            .saturating_add(lyrics.dropped)
+            .saturating_add(ignored_occurrences)
+            .saturating_add(unsupported_occurrences)
+    }
+
     /// 损失读数的 JSON 字符串表示（供 MCP / 诊断使用）。
     #[must_use]
     pub fn to_json(&self) -> String {

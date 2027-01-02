@@ -1094,6 +1094,7 @@ export component MainWindow inherits Window {
     in-out property <bool> mixer-drag-active: false;
     in-out property <string> module-clipping-warning: "";
     in-out property <string> module-import-losses: "";
+    in-out property <bool> module-import-losses-open: false;
     in-out property <string> module-midi-in-status: "";
     in-out property <bool> module-midi-in-status-succeeded: false;
     in-out property <string> module-status: "";
@@ -1110,8 +1111,8 @@ export component MainWindow inherits Window {
     in-out property <bool> open-project-loading: false;
     in-out property <float> open-project-progress: 0.0;
     in-out property <string> open-project-status: "";
-    property <length> receipt-text-width: max(0px, root.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px));
-    property <string> receipt-line: root.module-status-text != "" ? root.module-status-text
+    property <length> receipt-text-width: max(0px, root.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px) - (root.module-import-losses != "" ? 76px : 0px));
+    property <string> receipt-line: root.module-status-text != "" ? (root.module-import-losses-open && root.module-import-losses != "" ? root.module-import-losses : root.module-status-text)
         : (root.module-clipping-warning != "" ? root.module-clipping-warning
         : (root.module-import-losses != "" ? root.module-import-losses : root.module-midi-in-status));
     property <bool> receipt-is-error: root.module-status-text != "" ? !root.module-status-succeeded
@@ -3710,6 +3711,26 @@ export component MainWindow inherits Window {
                     is-visible: receipt_text_touch.has-hover;
                 }
 
+                if root.module-import-losses != "" : Text {
+                    x: parent.width - 32px - 72px;
+                    y: 0px;
+                    width: 68px;
+                    height: parent.height;
+                    text: root.module-import-losses-open ? @tr("收起详情") : @tr("查看详情");
+                    color: Tokens.skin-text-strong;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "module-import-losses-toggle";
+                    accessible-label: root.module-import-losses-open ? @tr("收起 MusicXML 导入损耗详情") : @tr("查看 MusicXML 导入损耗详情");
+                    accessible-action-default => { root.module-import-losses-open = !root.module-import-losses-open; }
+                    TouchArea {
+                        clicked => { root.module-import-losses-open = !root.module-import-losses-open; }
+                    }
+                }
+
                 if root.module-status-progress >= 0 : Rectangle {
                     x: 0px;
                     y: parent.height - 3px;
@@ -4026,6 +4047,7 @@ export component MainWindow inherits Window {
                         root.module-status-text = "";
                         root.module-clipping-warning = "";
                         root.module-import-losses = "";
+                        root.module-import-losses-open = false;
                         root.module-midi-in-status = "";
                         root.module-audio-placement-available = false;
                         root.module-audio-placement-clip = "";
@@ -4038,6 +4060,7 @@ export component MainWindow inherits Window {
                             root.module-status-text = "";
                             root.module-clipping-warning = "";
                             root.module-import-losses = "";
+                            root.module-import-losses-open = false;
                             root.module-midi-in-status = "";
                             root.module-audio-placement-available = false;
                             root.module-audio-placement-clip = "";

@@ -50,6 +50,18 @@ pub struct ImportSkippedElements {
     pub classes: usize,
     /// 跳过的**出现次数**总和。
     pub occurrences: u64,
+    /// 容错忽略元素类数（与 MCP `ignoredElements` 同源）。
+    pub ignored_classes: usize,
+    /// 容错忽略元素出现次数（与 MCP `ignoredElements` 同源）。
+    pub ignored_occurrences: u64,
+    /// 未支持元素类数（与 MCP `unsupportedElements` 同源）。
+    pub unsupported_classes: usize,
+    /// 未支持元素出现次数（与 MCP `unsupportedElements` 同源）。
+    pub unsupported_occurrences: u64,
+    /// 容错忽略元素逐项明细。
+    pub ignored_detail: String,
+    /// 未支持元素逐项明细。
+    pub unsupported_detail: String,
     /// 逐类明细（元素名 + 次数 + 影响小节），来自解析层的 `detail()`。
     pub detail: String,
 }

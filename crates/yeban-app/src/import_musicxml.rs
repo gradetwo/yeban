@@ -171,6 +171,12 @@ pub fn gui_skip_summary(
     Some(crate::import_midi::ImportSkippedElements {
         classes: skips.skipped_element_count(),
         occurrences: skips.skipped_occurrences(),
+        ignored_classes: skips.ignored.len(),
+        ignored_occurrences: skips.ignored_occurrences(),
+        unsupported_classes: skips.unsupported.len(),
+        unsupported_occurrences: skips.unsupported_occurrences(),
+        ignored_detail: skips.ignored_detail(),
+        unsupported_detail: skips.unsupported_detail(),
         detail: skips.detail(),
     })
 }

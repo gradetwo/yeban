@@ -9287,3 +9287,14 @@ msgstr "MIN"
 
 msgid "上限"
 msgstr "MAX"
+msgid "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）"
+msgstr "({}개 항목을 가져오지 않음: 무시 {}개 클래스/{}개 항목, 미지원 {}개 클래스/{}개 항목; \"상세 보기\"에서 목록 확인)"
+
+msgid "收起详情"
+msgstr "상세 숨기기"
+
+msgid "查看 MusicXML 导入损耗详情"
+msgstr "MusicXML 가져오기 손실 상세 보기"
+
+msgid "收起 MusicXML 导入损耗详情"
+msgstr "MusicXML 가져오기 손실 상세 숨기기"

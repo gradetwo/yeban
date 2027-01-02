@@ -254,11 +254,31 @@ impl MusicXmlImportReport {
     /// 被跳过的**出现次数**总和。
     #[must_use]
     pub fn skipped_occurrences(&self) -> u64 {
-        self.ignored
-            .iter()
-            .chain(self.unsupported.iter())
-            .map(|element| element.count)
-            .sum()
+        self.ignored_occurrences() + self.unsupported_occurrences()
+    }
+
+    /// 容错忽略元素的出现次数总和（与 MCP `ignoredElements` 同源）。
+    #[must_use]
+    pub fn ignored_occurrences(&self) -> u64 {
+        self.ignored.iter().map(|element| element.count).sum()
+    }
+
+    /// 未支持元素的出现次数总和（与 MCP `unsupportedElements` 同源）。
+    #[must_use]
+    pub fn unsupported_occurrences(&self) -> u64 {
+        self.unsupported.iter().map(|element| element.count).sum()
+    }
+
+    /// 容错忽略元素的逐项明细（不含未支持项）。
+    #[must_use]
+    pub fn ignored_detail(&self) -> String {
+        elements_detail(&self.ignored, "ignored")
+    }
+
+    /// 未支持元素的逐项明细（不含忽略项）。
+    #[must_use]
+    pub fn unsupported_detail(&self) -> String {
+        elements_detail(&self.unsupported, "unsupported")
     }
 
     /// 面向用户的短句（GUI/CLI 回执用）：`跳过 2 类/3 次：print×1（P1 第2小节）；…`。
@@ -286,11 +306,11 @@ impl MusicXmlImportReport {
     #[must_use]
     pub fn detail(&self) -> String {
         let mut parts = Vec::new();
-        for element in self.ignored.iter() {
-            parts.push(format_skipped_full(element, "ignored"));
+        if !self.ignored.is_empty() {
+            parts.push(self.ignored_detail());
         }
-        for element in self.unsupported.iter() {
-            parts.push(format_skipped_full(element, "unsupported"));
+        if !self.unsupported.is_empty() {
+            parts.push(self.unsupported_detail());
         }
         if parts.is_empty() {
             "skipped=none".to_owned()
@@ -298,6 +318,20 @@ impl MusicXmlImportReport {
             parts.join("; ")
         }
     }
+}
+
+fn elements_detail(elements: &[MusicXmlSkippedElement], kind: &str) -> String {
+    elements
+        .iter()
+        .map(|element| format_skipped_full(element, kind))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// MCP/GUI 共用的元素计数表合计（饱和到 usize，与既有 MCP 口径一致）。
+#[must_use]
+pub fn element_occurrences_total(elements: &BTreeMap<String, u64>) -> usize {
+    usize::try_from(elements.values().copied().sum::<u64>()).unwrap_or(usize::MAX)
 }
 
 /// 把“元素名 ⇒ (次数, 小节下标)”一次性转为按名字排序的计数表与回执条目。
