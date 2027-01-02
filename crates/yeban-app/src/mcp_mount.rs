@@ -16,7 +16,7 @@ use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::scene_launch::SceneLaunchRequest as McpSceneLaunchRequest;
 use yeban_mcp::domain::store::{self, AcquiredLock, LockMode};
 use yeban_mcp::domain::{Domain, HostAction, HostOutcome, HostSaveOutcome};
-use yeban_mcp::security::{BearerToken, RunMode, ScopeSet, TokenFile};
+use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet, TokenFile};
 use yeban_mcp::transport::http::{HttpError, HttpServer, MCP_PATH, ProjectRevisionSink};
 use yeban_mcp::transport::{HttpStartup, TransportError, plan_http_startup};
 use yeban_mcp::undo_session::UndoDisplay;
@@ -339,11 +339,171 @@ pub fn publish_session_transport(handle: &EngineReadingsHandle, reading: Transpo
     );
 }
 
+/// 权威会话的**载体**（T-FIX-2021319）：同一个 `Dispatcher` 会话的两种宿主形态。
+///
+/// - `Http`：用户显式 `--enable-mcp-http` / 环境开关后挂载的环回控制面
+///   （`HttpServer` 内部 `Mutex<Dispatcher>` 就是唯一会话）；
+/// - `Local`：**没有**请求监听时的本地权威 —— 只构造分发器会话本身，
+///   不绑 socket、不发布令牌、不取工程锁（MUST-GATE-009 第二道开关不变：
+///   不显式开就不监听）。它让普通 GUI 打开含落盘 pending 提案的工程时，
+///   提案抽屉仍有真实来源可审阅/采纳/放弃，而不是恒显示 0/无来源。
+#[derive(Clone, Debug)]
+enum AuthorityBackend {
+    Http(Arc<HttpServer>),
+    Local(Arc<std::sync::Mutex<Dispatcher>>),
+}
+
+impl AuthorityBackend {
+    fn host_domain<R>(&self, read: impl FnOnce(&Domain) -> R) -> R {
+        match self {
+            Self::Http(server) => server.host_domain(read),
+            Self::Local(dispatcher) => {
+                let guard = dispatcher
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                read(guard.domain())
+            }
+        }
+    }
+
+    fn host_domain_mut<R>(&self, mutate: impl FnOnce(&mut Domain) -> R) -> R {
+        match self {
+            Self::Http(server) => server.host_domain_mut(mutate),
+            Self::Local(dispatcher) => {
+                let mut guard = dispatcher
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                mutate(guard.domain_mut())
+            }
+        }
+    }
+
+    fn try_host_domain<R>(&self, read: impl FnOnce(&Domain) -> R) -> Option<R> {
+        match self {
+            Self::Http(server) => server.try_host_domain(read),
+            Self::Local(dispatcher) => {
+                let guard = match dispatcher.try_lock() {
+                    Ok(guard) => guard,
+                    Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                    Err(std::sync::TryLockError::WouldBlock) => return None,
+                };
+                Some(read(guard.domain()))
+            }
+        }
+    }
+
+    fn apply_host_action(&self, action: HostAction) -> Result<HostOutcome, Fault> {
+        match self {
+            Self::Http(server) => server.apply_host_action(action),
+            Self::Local(dispatcher) => {
+                let mut guard = dispatcher
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                yeban_mcp::domain::apply_host_action(guard.domain_mut(), action)
+            }
+        }
+    }
+
+    fn host_tool_call(
+        &self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        match self {
+            Self::Http(server) => server.host_tool_call(name, arguments),
+            Self::Local(dispatcher) => {
+                // 与 `HttpServer::host_tool_call` 同一条宿主工具调用口径：
+                // 本地形态没有监听面，令牌只在本进程内自证，不落盘不发布。
+                let mut guard = dispatcher
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let authorization = format!("Bearer {}", guard.expected_token().expose());
+                let line = serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                })
+                .to_string();
+                let outcome = guard.handle_line(Channel::Http, Some(authorization.as_str()), &line);
+                if let Some(code) = outcome.error_code() {
+                    return Err(format!(
+                        "宿主工具调用 `{name}` 在 JSON-RPC 层失败（code {code}）"
+                    ));
+                }
+                outcome
+                    .response
+                    .and_then(|response| response.result)
+                    .ok_or_else(|| format!("宿主工具调用 `{name}` 没有 result"))
+            }
+        }
+    }
+
+    fn host_save_project(&self, target: &Path, force: bool) -> Result<HostSaveOutcome, Fault> {
+        match self {
+            Self::Http(server) => server.host_save_project(target, force),
+            Self::Local(dispatcher) => {
+                let mut guard = dispatcher
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                yeban_mcp::domain::host_save_project(guard.domain_mut(), target, force)
+            }
+        }
+    }
+
+    fn downgrade(&self) -> WeakAuthorityBackend {
+        match self {
+            Self::Http(server) => WeakAuthorityBackend::Http(Arc::downgrade(server)),
+            Self::Local(dispatcher) => WeakAuthorityBackend::Local(Arc::downgrade(dispatcher)),
+        }
+    }
+}
+
+/// [`AuthorityBackend`] 的弱形态（不延长会话寿命）。
+#[derive(Clone, Debug)]
+enum WeakAuthorityBackend {
+    Http(Weak<HttpServer>),
+    Local(Weak<std::sync::Mutex<Dispatcher>>),
+}
+
+impl WeakAuthorityBackend {
+    fn upgrade(&self) -> Option<AuthorityBackend> {
+        match self {
+            Self::Http(server) => server.upgrade().map(AuthorityBackend::Http),
+            Self::Local(dispatcher) => dispatcher.upgrade().map(AuthorityBackend::Local),
+        }
+    }
+}
+
+/// 构造**本地权威**（T-FIX-2021319）：不监听、不发布令牌、不取工程锁，
+/// 只把打开的工程（含落盘提案段）注入一个进程内分发器会话，供 GUI 的
+/// 撤销/保存/提案抽屉共用同一唯一可变权威。用户显式请求 MCP HTTP 时
+/// 仍走 [`InProcessMcp::start_for_project_with_proposals`] 的监听挂载，
+/// 两条路径同一会话语义、同一提案段口径。
+pub fn local_project_authority(
+    project: &YebanProjectV1,
+    source: &SessionSource,
+    assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+    proposals: Option<&[u8]>,
+) -> Result<ProjectAuthorityHandle, MountError> {
+    let dispatcher = session_dispatcher_with_proposals_local(
+        project,
+        source.path(),
+        source.session_read_only(),
+        assets,
+        proposals,
+    )?;
+    Ok(ProjectAuthorityHandle {
+        server: AuthorityBackend::Local(Arc::new(std::sync::Mutex::new(dispatcher))),
+        startup_lock: Arc::new(std::sync::Mutex::new(None)),
+    })
+}
+
 /// **宿主侧工程权威句柄**（`ROAD-M4-008` 选项 (a) 的交付侧，2026-10-06；第二片 2026-10-06）。
 #[derive(Clone, Debug)]
 pub struct ProjectAuthorityHandle {
-    /// 与工作线程**共享**的那一个服务（内部的 `Mutex<Dispatcher>` 就是唯一会话）。
-    server: Arc<HttpServer>,
+    /// 会话载体（监听形态或本地形态，内部 `Mutex<Dispatcher>` 都是唯一会话）。
+    server: AuthorityBackend,
     /// 与 [`InProcessMcp`] 共享的启动锁槽位。
     startup_lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
 }
@@ -506,7 +666,7 @@ impl ProjectAuthorityHandle {
     #[must_use]
     pub fn downgrade(&self) -> WeakProjectAuthorityHandle {
         WeakProjectAuthorityHandle {
-            server: Arc::downgrade(&self.server),
+            server: self.server.downgrade(),
             startup_lock: Arc::clone(&self.startup_lock),
         }
     }
@@ -607,8 +767,8 @@ impl ProjectAuthorityHandle {
 /// [`ProjectAuthorityHandle`] 的**弱**形态（见 [`ProjectAuthorityHandle::downgrade`]）。
 #[derive(Clone, Debug)]
 pub struct WeakProjectAuthorityHandle {
-    /// 与工作线程共享的那一个服务的**弱**引用。
-    server: Weak<HttpServer>,
+    /// 会话载体的**弱**引用。
+    server: WeakAuthorityBackend,
     /// 与启动锁共享的槽位。
     startup_lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
 }
@@ -764,11 +924,11 @@ impl InProcessMcp {
     #[must_use]
     pub fn project_authority(&self) -> ProjectAuthorityHandle {
         ProjectAuthorityHandle {
-            server: Arc::clone(
+            server: AuthorityBackend::Http(Arc::clone(
                 self.server
                     .as_ref()
                     .expect("挂载存活期间监听 socket 一定在（stop 消费 self）"),
-            ),
+            )),
             startup_lock: Arc::clone(&self.lock),
         }
     }
@@ -886,6 +1046,29 @@ pub(crate) fn session_dispatcher_with_proposals(
     assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
     proposals: Option<&[u8]>,
 ) -> Result<Dispatcher, MountError> {
+    session_dispatcher_inner(project, path, read_only, assets, proposals, true)
+}
+
+/// 本地权威形态（T-FIX-2021319）：不挂 song-overview / phase-align 工具
+/// provider（没有监听面就没有外部工具调用方；少一份资产池拷贝）。
+fn session_dispatcher_with_proposals_local(
+    project: &YebanProjectV1,
+    path: &Path,
+    read_only: bool,
+    assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+    proposals: Option<&[u8]>,
+) -> Result<Dispatcher, MountError> {
+    session_dispatcher_inner(project, path, read_only, assets, proposals, false)
+}
+
+fn session_dispatcher_inner(
+    project: &YebanProjectV1,
+    path: &Path,
+    read_only: bool,
+    assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+    proposals: Option<&[u8]>,
+    with_tool_providers: bool,
+) -> Result<Dispatcher, MountError> {
     // 熵源失败走 MountError 回报，不 panic（T-FIX-2019682 F5；generate 的
     // fail-closed expect 只留给无错误通道的构造器）。
     let token = BearerToken::try_generate()
@@ -904,20 +1087,23 @@ pub(crate) fn session_dispatcher_with_proposals(
             proposals,
         )
         .map_err(|fault| MountError::Domain(format!("{fault:?}")))?;
-    let project_dir = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .map(Path::to_path_buf);
-    dispatcher
-        .domain_mut()
-        .set_song_overview_provider(Arc::new(RealSongOverviewProvider::new(
-            ProviderContext::shared(project_dir.clone(), provider_assets.clone()),
-        )));
-    dispatcher
-        .domain_mut()
-        .set_phase_align_auto_provider(Arc::new(RealPhaseAlignAutoProvider::new(
-            ProviderContext::shared(project_dir, provider_assets),
-        )));
+    if with_tool_providers {
+        let project_dir = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(Path::to_path_buf);
+        dispatcher.domain_mut().set_song_overview_provider(Arc::new(
+            RealSongOverviewProvider::new(ProviderContext::shared(
+                project_dir.clone(),
+                provider_assets.clone(),
+            )),
+        ));
+        dispatcher
+            .domain_mut()
+            .set_phase_align_auto_provider(Arc::new(RealPhaseAlignAutoProvider::new(
+                ProviderContext::shared(project_dir, provider_assets),
+            )));
+    }
     Ok(dispatcher)
 }
 

@@ -507,6 +507,42 @@ fn run_gui(
     #[cfg(feature = "in-process-mcp")]
     let in_process_mcp = mount_in_process_mcp(options, &loaded)?;
 
+    // T-FIX-2021319 (ISS-MYCBV653-07FD5C): 没有请求 MCP HTTP 监听时，
+    // 仍构造**本地权威**（不绑 socket、不发布令牌、不取工程锁）作为 GUI
+    // 撤销/保存/提案抽屉的唯一可变权威；否则普通打开含落盘 pending
+    // 提案（如 MCP 保存的 freeze/unfreeze）的工程，抽屉恒显示 0/无来源，
+    // 提案不可见也不可采纳/放弃。请求了监听但挂载回落（如工程被别的
+    // 形态排他持有）时不建本地权威，避免与持有者双写分叉。
+    #[cfg(feature = "in-process-mcp")]
+    let authority_handle = match in_process_mcp.as_ref() {
+        Some(mount) => Some(mount.project_authority()),
+        None if !(options.enable_mcp_http || yeban_app::mcp_mount::switch_from_env()) => {
+            let source = match &loaded.source {
+                cli::ProjectSource::File { path, .. } => {
+                    yeban_app::mcp_mount::SessionSource::WritableFile(path.clone())
+                }
+                cli::ProjectSource::Sample(sample) => {
+                    yeban_app::mcp_mount::SessionSource::InMemory(std::path::PathBuf::from(
+                        format!("sample:{}", sample.name()),
+                    ))
+                }
+            };
+            match yeban_app::mcp_mount::local_project_authority(
+                &loaded.archive.project,
+                &source,
+                loaded.archive.assets.clone(),
+                loaded.archive.proposals.as_deref(),
+            ) {
+                Ok(authority) => Some(authority),
+                Err(error) => {
+                    eprintln!("[yeban-app] 本地提案权威构造失败，提案抽屉无来源: {error}");
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+
     #[cfg(feature = "in-process-mcp")]
     let mcp_activity = in_process_mcp.as_ref().map(|mount| mount.activity_handle());
     #[cfg(feature = "in-process-mcp")]
@@ -524,8 +560,8 @@ fn run_gui(
     host::publish_mcp_status(&ui, &mcp_status);
 
     #[cfg(feature = "in-process-mcp")]
-    let undo_port = match &in_process_mcp {
-        Some(mount) => Rc::new(UndoPort::from_authority(mount.project_authority())),
+    let undo_port = match &authority_handle {
+        Some(authority) => Rc::new(UndoPort::from_authority(authority.clone())),
         None => Rc::new(UndoPort::new(open_undo_session(
             &undo_source,
             &mut loaded,
@@ -1159,10 +1195,8 @@ fn run_gui(
         );
     }
     #[cfg(feature = "in-process-mcp")]
-    let proposal_source = match in_process_mcp.as_ref() {
-        Some(mount) => {
-            yeban_app::proposals::ProposalSource::from_authority(&mount.project_authority())
-        }
+    let proposal_source = match authority_handle.as_ref() {
+        Some(authority) => yeban_app::proposals::ProposalSource::from_authority(authority),
         None => yeban_app::proposals::ProposalSource::none(),
     };
     #[cfg(not(feature = "in-process-mcp"))]
@@ -1201,9 +1235,7 @@ fn run_gui(
         Some(Rc::clone(&undo_port)),
         Rc::new(yeban_app::file_picker::NativeFilePicker),
         #[cfg(feature = "in-process-mcp")]
-        in_process_mcp
-            .as_ref()
-            .map(yeban_app::mcp_mount::InProcessMcp::project_authority),
+        authority_handle.clone(),
         #[cfg(not(feature = "in-process-mcp"))]
         None,
         Some(Rc::clone(&engine_handle)),
@@ -1226,9 +1258,7 @@ fn run_gui(
             let module_paths_after = Rc::clone(&module_paths);
             let input_after = Rc::clone(&input);
             #[cfg(feature = "in-process-mcp")]
-            let authority_after = in_process_mcp
-                .as_ref()
-                .map(yeban_app::mcp_mount::InProcessMcp::project_authority);
+            let authority_after = authority_handle.clone();
             let save_picker_after: Rc<dyn yeban_app::file_picker::FilePicker> =
                 Rc::new(yeban_app::file_picker::NativeFilePicker);
             let proposal_source_after = proposal_source.clone();
@@ -1243,7 +1273,11 @@ fn run_gui(
                     #[cfg(feature = "in-process-mcp")]
                     {
                         let mut updated = mcp_status_after.clone();
-                        if let Some(authority) = authority_after.as_ref() {
+                        // 本地权威（未监听）不冒充 MCP 已连接：只有监听
+                        // 挂载存活时才刷新 writable 读数。
+                        if updated.connected
+                            && let Some(authority) = authority_after.as_ref()
+                        {
                             updated.writable = authority.is_writable();
                         }
                         host::publish_mcp_status(ui, &updated);
