@@ -8953,3 +8953,9 @@ msgstr "Dieser Track befindet sich bereits im nächstgelegenen Ordner darüber"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "Über diesem Track gibt es keine Ordner-Spur"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Maximum 127 begrenzt; relative Velocity-Unterschiede wurden komprimiert"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Minimum 0 begrenzt; relative Velocity-Unterschiede wurden komprimiert"

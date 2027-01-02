@@ -8954,3 +8954,9 @@ msgstr "This track is already inside the nearest folder above"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "There is no folder track above this track"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the maximum 127; relative velocity differences were compressed"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the minimum 0; relative velocity differences were compressed"

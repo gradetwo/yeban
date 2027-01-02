@@ -8953,3 +8953,9 @@ msgstr "Esta faixa já está dentro da pasta mais próxima acima"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "Não há nenhuma faixa de pasta acima desta faixa"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Ajuste de velocidade em lote: {} nota(s) limitada(s) ao máximo 127; as diferenças relativas de velocidade foram comprimidas"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Ajuste de velocidade em lote: {} nota(s) limitada(s) ao mínimo 0; as diferenças relativas de velocidade foram comprimidas"

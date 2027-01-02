@@ -8953,3 +8953,9 @@ msgstr "Esta pista ya está dentro de la carpeta más cercana de arriba"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "No hay ninguna pista de carpeta encima de esta pista"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al máximo 127; las diferencias relativas de velocidad se comprimieron"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al mínimo 0; las diferencias relativas de velocidad se comprimieron"

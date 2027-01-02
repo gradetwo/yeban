@@ -2504,6 +2504,34 @@ pub fn velocity_op_for(
     })
 }
 
+/// 多选力度批量拖拽里被钳制到限值的音符计数（上限 127 / 下限 0 分开记）。
+/// 已在限值上、拖拽又越过限值的音符也计入：它虽无 op，相对差仍被压缩，
+/// 披露时不能漏报（T-FIX-2021401）。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct VelocityClampCounts {
+    pub at_max: usize,
+    pub at_min: usize,
+}
+
+/// 钳制发生时的响亮披露文案（状态栏 + toast 共用）；未钳制返回 `None`，
+/// 不得误报。单次拖拽 delta 只有一个符号，上下限至多一侧非零。
+#[must_use]
+pub fn velocity_clamp_disclosure(counts: VelocityClampCounts) -> Option<String> {
+    if counts.at_max > 0 {
+        Some(crate::trf!(
+            "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩",
+            counts.at_max
+        ))
+    } else if counts.at_min > 0 {
+        Some(crate::trf!(
+            "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩",
+            counts.at_min
+        ))
+    } else {
+        None
+    }
+}
+
 /// 力度拖动臂的组批构造点：把**同一个相对 delta** 加到选区每颗音符。
 #[must_use]
 pub fn velocity_drag_ops_for(
@@ -2512,6 +2540,18 @@ pub fn velocity_drag_ops_for(
     selected_ulids: &[String],
     delta: i16,
 ) -> Vec<yeban_model::ops::Op> {
+    velocity_drag_outcome_for(project, dragged_ulid, selected_ulids, delta).0
+}
+
+/// 同 [`velocity_drag_ops_for`]，另带多选批量拖拽的钳制计数供披露；
+/// 单选拖拽不计数（钳制披露只针对批量相对差压缩）。
+#[must_use]
+pub fn velocity_drag_outcome_for(
+    project: &yeban_model::YebanProjectV1,
+    dragged_ulid: &str,
+    selected_ulids: &[String],
+    delta: i16,
+) -> (Vec<yeban_model::ops::Op>, VelocityClampCounts) {
     use std::collections::BTreeSet;
     let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == dragged_ulid);
     let targets: BTreeSet<yeban_model::EntityId> = if grouped {
@@ -2529,7 +2569,7 @@ pub fn velocity_drag_ops_for(
     let low = 0_i32;
     let high = i32::from(yeban_model::music::MIDI_VELOCITY_MAX);
     if targets.is_empty() {
-        return Vec::new();
+        return (Vec::new(), VelocityClampCounts::default());
     }
     let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
         std::collections::BTreeMap::new();
@@ -2561,11 +2601,20 @@ pub fn velocity_drag_ops_for(
     }
     found.sort_unstable_by_key(|(note_id, _, _)| *note_id);
     let mut ops = Vec::with_capacity(found.len());
+    let mut clamps = VelocityClampCounts::default();
     for (note_id, clip_id, old_vel) in found {
+        let raw_vel = i32::from(old_vel) + i32::from(delta);
         let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
             continue;
         };
-        let new_vel = (i32::from(old_vel) + i32::from(delta)).clamp(low, high) as u8;
+        if grouped {
+            if raw_vel > high {
+                clamps.at_max += 1;
+            } else if raw_vel < low {
+                clamps.at_min += 1;
+            }
+        }
+        let new_vel = raw_vel.clamp(low, high) as u8;
         if new_vel == old_vel {
             continue;
         }
@@ -2577,7 +2626,7 @@ pub fn velocity_drag_ops_for(
             new_vel,
         });
     }
-    ops
+    (ops, clamps)
 }
 
 /// 力度双击的组批构造点：把选区每颗恢复到 [`yeban_model::music::DEFAULT_VELOCITY`]。
@@ -3121,8 +3170,8 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
         return;
     }
     let delta = i16::try_from(delta.clamp(-1000, 1000)).unwrap_or(0);
-    let Some((ops, resolves)) = port.with_project(|project| {
-        let ops = velocity_drag_ops_for(project, &note, &selected, delta);
+    let Some((ops, clamps, resolves)) = port.with_project(|project| {
+        let (ops, clamps) = velocity_drag_outcome_for(project, &note, &selected, delta);
         let resolves = if ops.is_empty() {
             note.parse::<yeban_model::EntityId>()
                 .ok()
@@ -3130,11 +3179,19 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
         } else {
             None
         };
-        (ops, resolves)
+        (ops, clamps, resolves)
     }) else {
         return;
     };
+    let clamp_disclosure = velocity_clamp_disclosure(clamps);
     if ops.is_empty() {
+        // 全选区已在限值上时没有 op，但钳制确实发生了：披露钳制本身，
+        // 不能只报通用的「没有变化」把相对差压缩藏起来。
+        if let Some(disclosure) = clamp_disclosure {
+            ui.set_roll_edit_status(disclosure.clone().into());
+            report_notice(ui, &disclosure, true);
+            return;
+        }
         let reason = match resolves {
             Some((_, _, old_vel)) if old_vel == new_vel => {
                 "力度调整没有生效：力度没有变化，没有可改动的对象"
@@ -3151,10 +3208,17 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
         report_roll_edit_rejected(ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
         return;
     }
-    clear_own_rejection_status(ui);
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let scroll = ui.get_roll_scroll_x();
     reproject_roll(ui, port, width, scroll);
+    // 批量钳制不得静默压缩相对差：状态栏 + toast 响亮披露受影响音数与限值；
+    // 未钳制时维持原有「成功清掉自己旧拒绝文案」行为，不误报。
+    if let Some(disclosure) = clamp_disclosure {
+        ui.set_roll_edit_status(disclosure.clone().into());
+        report_notice(ui, &disclosure, true);
+    } else {
+        clear_own_rejection_status(ui);
+    }
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**力度草稿（⛔ 不提交）。
@@ -11986,11 +12050,12 @@ pub fn build_main_window_with_console_tab(
 
 /// T-FIX-210：编辑**成功**后清掉本单自己写的拒绝文案（⛔ 不碰其他通道的提示）。
 pub(super) fn clear_own_rejection_status(ui: &MainWindow) {
-    const OWN_PREFIXES: [&str; 9] = [
+    const OWN_PREFIXES: [&str; 10] = [
         "选区已到边界",
         "模型拒绝：选区",
         "音符拖动被拒",
         "时值调整",
+        "力度批量调整",
         "力度调整",
         "力度恢复",
         "建音符",
@@ -13343,6 +13408,121 @@ mod wave_n_roll_tests {
             yeban_model::ops::Op::ModifyNoteVelocity { note_id, new_vel: 105, .. }
                 if *note_id == id2
         )));
+    }
+
+    #[test]
+    fn velocity_batch_drag_clamp_disclosure_counts_and_silence() {
+        // T-FIX-2021401: multi-select velocity batch drag clamps per note;
+        // the clamp must be disclosed loudly, never silently compress the
+        // relative differences, and an unclamped drag must not false-report.
+        let project_with = |velocities: &[u8]| {
+            let mut project = YebanProjectV1::default();
+            let track_id = EntityId::new();
+            let clip_id = EntityId::new();
+            let mut notes = std::collections::BTreeMap::new();
+            let mut selected = Vec::new();
+            for (index, velocity) in velocities.iter().enumerate() {
+                let mut note = MidiNote::new(
+                    EntityId::new(),
+                    u64::try_from(index).unwrap_or(0) * 480,
+                    60,
+                    480,
+                );
+                note.velocity = *velocity;
+                selected.push(note.id.to_canonical_string());
+                notes.insert(note.id, note);
+            }
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: "Test".to_owned(),
+                    content: ClipContent::Midi { notes },
+                },
+            );
+            let mut track = TrackV3 {
+                id: track_id,
+                name: "Synth".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            };
+            let placement = ClipPlacement {
+                id: EntityId::new(),
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 1920,
+                ..ClipPlacement::default()
+            };
+            track.clips.insert(placement.id, placement);
+            project.tracks.insert(track_id, track);
+            (project, selected)
+        };
+        let outcome = |velocities: &[u8], delta: i16| {
+            let (project, selected) = project_with(velocities);
+            let (ops, clamps) = velocity_drag_outcome_for(&project, &selected[0], &selected, delta);
+            let mut new_vels: Vec<u8> = ops
+                .iter()
+                .filter_map(|op| match op {
+                    yeban_model::ops::Op::ModifyNoteVelocity { new_vel, .. } => Some(*new_vel),
+                    _ => None,
+                })
+                .collect();
+            new_vels.sort_unstable();
+            (new_vels, clamps, velocity_clamp_disclosure(clamps))
+        };
+
+        // Partial top clamp: [40, 70, 110] + 45 -> [85, 115, 127], one note.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 45);
+        assert_eq!(vels, vec![85, 115, 127]);
+        assert_eq!(
+            clamps,
+            VelocityClampCounts {
+                at_max: 1,
+                at_min: 0
+            }
+        );
+        let disclosure = disclosure.expect("partial top clamp must disclose");
+        assert!(disclosure.contains('1'), "{disclosure}");
+        assert!(disclosure.contains("127"), "{disclosure}");
+
+        // Full top clamp: every note pinned at 127, all three counted.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 100);
+        assert_eq!(vels, vec![127, 127, 127]);
+        assert_eq!(clamps.at_max, 3);
+        assert!(disclosure.expect("full top clamp").contains('3'));
+
+        // Partial bottom clamp: [40, 70, 110] - 83 -> [0, 0, 27], two notes.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], -83);
+        assert_eq!(vels, vec![0, 0, 27]);
+        assert_eq!(
+            clamps,
+            VelocityClampCounts {
+                at_max: 0,
+                at_min: 2
+            }
+        );
+        let disclosure = disclosure.expect("partial bottom clamp must disclose");
+        assert!(disclosure.contains('2'), "{disclosure}");
+        assert!(disclosure.contains('0'), "{disclosure}");
+
+        // Full bottom clamp: all zero, all three counted.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], -200);
+        assert_eq!(vels, vec![0, 0, 0]);
+        assert_eq!(clamps.at_min, 3);
+        assert!(disclosure.is_some());
+
+        // A note already at the limit produces no op but still counts:
+        // [127, 40] + 10 -> [127, 50] compresses the gap and must disclose.
+        let (vels, clamps, disclosure) = outcome(&[127, 40], 10);
+        assert_eq!(vels, vec![50]);
+        assert_eq!(clamps.at_max, 1);
+        assert!(disclosure.is_some());
+
+        // Unclamped batch drag: no disclosure, no false report.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 10);
+        assert_eq!(vels, vec![50, 80, 120]);
+        assert_eq!(clamps, VelocityClampCounts::default());
+        assert!(disclosure.is_none());
     }
 
     #[test]

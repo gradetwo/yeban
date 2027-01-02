@@ -8953,3 +8953,9 @@ msgstr "Cette piste se trouve déjà dans le dossier le plus proche au-dessus"
 
 msgid "这条轨上方没有文件夹轨"
 msgstr "Aucune piste de dossier ne se trouve au-dessus de cette piste"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Réglage groupé de la vélocité : {} note(s) limitée(s) au maximum 127 ; les écarts relatifs de vélocité ont été compressés"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Réglage groupé de la vélocité : {} note(s) limitée(s) au minimum 0 ; les écarts relatifs de vélocité ont été compressés"
