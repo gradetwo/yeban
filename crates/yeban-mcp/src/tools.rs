@@ -4485,7 +4485,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-GENRE-RECIPE",
         name: "yeban_genre_recipe",
         category: ToolCategory::Edit,
-        summary: "曲风制作配方查询/应用（53 条 GENRE_SOUND_RECIPES 的 MCP 出口，ISS-MY85BQPD-676A8B）：`action:list` 只读返回全部/过滤配方（genreId/nameZh/bpmRange/grooveId/synthPreset/bass808Preset/productionTip）；`action:apply` 把指定 recipeId 的推荐 BPM 中值与命名起步音轨写入当前活跃工程（需有活跃工程，返回 applied/bpm/trackId/recipe）。未知 recipeId 返回 INVALID_PARAMETER_RANGE + availableRecipeIds 引导。",
+        summary: "曲风制作配方查询/应用（53 条 GENRE_SOUND_RECIPES 的 MCP 出口，ISS-MY85BQPD-676A8B）：`action:list` 只读返回全部/过滤配方（genreId/nameZh/bpmRange/grooveId/synthPreset/bass808Preset/productionTip）；`action:apply` 把指定 recipeId 的推荐 BPM 中值与命名起步音轨以可撤销提交写入当前活跃工程（需有活跃工程，返回 applied/bpm/previousBpm/trackId/recipe/warnings/pendingProposals；覆盖 BPM 与重复起步轨进 warnings，dryRun 预览如实报 projectChanges/commitCountAfter）。未知 recipeId 返回 INVALID_PARAMETER_RANGE + availableRecipeIds 引导。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

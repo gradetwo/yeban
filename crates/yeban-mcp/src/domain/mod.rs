@@ -1916,6 +1916,9 @@ impl Plan {
                 }
             }
             Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
+            // T-FIX-2021326: a commit-carrying project mutation (genre
+            // recipe apply) adds one commit; preview must predict it.
+            Self::ApplyProjectMutation { commit, .. } => usize::from(commit.is_some()),
             Self::PhaseAlignAuto { draft, .. } => usize::from(draft.is_some()),
             Self::EditAutomation { edit } => usize::from(!edit.writes.is_empty()),
             Self::ImportAudio { import } => usize::from(!import.ops.is_empty()),
@@ -1938,7 +1941,6 @@ impl Plan {
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
-            | Self::ApplyProjectMutation { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
@@ -2268,11 +2270,14 @@ impl Plan {
                 .map_err(|failure| error::from_model("proposal autoMerge preview", &failure))?;
                 Ok(Some(simulated))
             }
+            // T-FIX-2021326: planned project is the preview truth;
+            // returning None made dryRun report projectChanges:false
+            // for a mutation that rewrites bpm and adds a track.
+            Self::ApplyProjectMutation { project, .. } => Ok(Some((**project).clone())),
             Self::Save { .. }
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
-            | Self::ApplyProjectMutation { .. }
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
@@ -8868,21 +8873,37 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 kind: yeban_model::TrackKind::Midi,
                 ..TrackV3::default()
             };
-            let dry_run = arg_bool(call, "dryRun", false);
-            if dry_run {
-                return Ok(Plan::Query {
-                    data: serde_json::json!({
-                        "applied": false,
-                        "dryRun": true,
-                        "wouldChangeState": true,
-                        "projectChanges": true,
-                        "recipe": recipe_json(recipe),
-                        "bpm": bpm,
-                        "previousBpm": old_bpm,
-                        "trackId": track_id.to_canonical_string(),
-                        "starterTrackName": starter_track_name,
-                    }),
-                });
+            // T-FIX-2021326 residuals: bpm overwrite and duplicate
+            // starter tracks were silent; warn in both preview result
+            // and real receipt (same data payload). dryRun itself is
+            // intercepted by dispatch -> preview(), so plan always
+            // builds the real mutation plan.
+            let mut warnings = Vec::new();
+            if old_bpm != bpm {
+                warnings.push(serde_json::json!({
+                    "code": "genreRecipeBpmOverwrite",
+                    "severity": "warning",
+                    "blocking": false,
+                    "previousBpm": old_bpm,
+                    "bpm": bpm,
+                    "message": format!("genre recipe apply overwrites project bpm {old_bpm} -> {bpm} (undoable commit)"),
+                }));
+            }
+            let duplicate_starter_ids: Vec<String> = project
+                .tracks
+                .values()
+                .filter(|t| t.name == starter_track_name)
+                .map(|t| t.id.to_canonical_string())
+                .collect();
+            if !duplicate_starter_ids.is_empty() {
+                warnings.push(serde_json::json!({
+                    "code": "genreRecipeDuplicateStarterTrack",
+                    "severity": "warning",
+                    "blocking": false,
+                    "starterTrackName": starter_track_name,
+                    "existingTrackIds": duplicate_starter_ids,
+                    "message": "a starter track with this name already exists; apply adds another",
+                }));
             }
             let mut ops = Vec::new();
             if old_bpm != bpm {
@@ -8911,6 +8932,7 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "previousBpm": old_bpm,
                     "trackId": track_id.to_canonical_string(),
                     "starterTrackName": starter_track_name,
+                    "warnings": warnings,
                 }),
                 commit: Some(Box::new(ProjectMutationCommit { ops, message })),
             })
@@ -13683,6 +13705,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     Value::from(commit_id.to_canonical_string()),
                 );
                 object.insert("projectChanges".to_owned(), Value::from(true));
+                // T-FIX-2021326: mainline commit receipts disclose open
+                // pending proposals (their base just moved).
+                object
+                    .entry("pendingProposals".to_owned())
+                    .or_insert_with(|| pending_write_disclosure(domain, &[]));
             }
             Ok(ToolResponse::success(data))
         }

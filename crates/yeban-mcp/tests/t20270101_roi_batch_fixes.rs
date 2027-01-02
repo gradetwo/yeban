@@ -284,14 +284,22 @@ fn genre_recipe_apply_is_committed_undoable_and_dry_run_is_read_only() {
         .expect("tracks")
         .len();
 
-    let dry = run_tool(
-        &mut domain,
-        "yeban_genre_recipe",
-        json!({ "action": "apply", "recipeId": "dubstep", "dryRun": true }),
+    // dryRun is intercepted by dispatch -> domain::preview (T-FIX-2021326:
+    // plan always builds the real mutation; preview must report it).
+    let dry = domain::preview(
+        &domain,
+        &call(
+            "yeban_genre_recipe",
+            json!({ "action": "apply", "recipeId": "dubstep", "dryRun": true }),
+        ),
+    )
+    .expect("genre dryRun preview");
+    assert_eq!(dry["projectChanges"], json!(true), "{dry}");
+    assert_eq!(
+        dry["commitCountAfter"].as_u64(),
+        dry["commitCountBefore"].as_u64().map(|n| n + 1),
+        "{dry}"
     );
-    assert_eq!(dry["applied"], json!(false), "{dry}");
-    assert_eq!(dry["dryRun"], json!(true), "{dry}");
-    assert_eq!(dry["wouldChangeState"], json!(true), "{dry}");
     let after_dry = run_tool(
         &mut domain,
         "yeban_query_project",
