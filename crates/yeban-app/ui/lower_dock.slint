@@ -2432,6 +2432,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                     height: 60px;
                                     content-width: root.device-extra-params[idx].length * 74px;
                                     content-height: 60px;
+                                    // 同机架外层 Flickable：鼠标拖动平移会在 8px 后截走
+                                    // 旋钮 TouchArea 的抓取，致 extra 旋钮拖动零提交；
+                                    // 关鼠标拖动平移（触摸平移与滚轮不受影响），只让内容
+                                    // 超出时 interactive，旋钮拖动直达 Knob。
+                                    mouse-drag-pan-enabled: false;
+                                    interactive: self.content-width > self.width;
                                     HorizontalLayout {
                                         spacing: 4px;
                                         alignment: start;

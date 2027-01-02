@@ -1725,6 +1725,53 @@ fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
     crate::bridge::visible_pitch_range_for_rows(roll_base_pitch(ui), roll_visible_row_count(ui))
 }
 
+/// 设备卡 extra 参数模型就地同步：保持外层 ModelRc 与每个设备内层 VecModel
+/// 身份不变，只按列更新变化行。若每次提交都整体 set_device_extra_params，
+/// Slint 会销毁并重建 Flickable 内的旋钮 FocusScope，焦点丢失后 Ctrl+Z 不达
+/// 快捷键层（T-FIX-2020950）。仅设备数/extra 参数个数变化时才重建模型。
+fn sync_device_extra_params(
+    ui: &MainWindow,
+    extra_params: Vec<Vec<crate::ui::DeviceExtraParamView>>,
+) {
+    let current = ui.get_device_extra_params();
+    let in_place = current
+        .as_any()
+        .downcast_ref::<VecModel<ModelRc<crate::ui::DeviceExtraParamView>>>()
+        .is_some_and(|outer| {
+            if outer.row_count() != extra_params.len() {
+                return false;
+            }
+            for (idx, next) in extra_params.iter().enumerate() {
+                let Some(inner_rc) = outer.row_data(idx) else {
+                    return false;
+                };
+                let Some(inner) = inner_rc
+                    .as_any()
+                    .downcast_ref::<VecModel<crate::ui::DeviceExtraParamView>>()
+                else {
+                    return false;
+                };
+                if inner.row_count() != next.len() {
+                    return false;
+                }
+                for (j, item) in next.iter().enumerate() {
+                    if inner.row_data(j).as_ref() != Some(item) {
+                        inner.set_row_data(j, item.clone());
+                    }
+                }
+            }
+            true
+        });
+    if in_place {
+        return;
+    }
+    let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
+        .into_iter()
+        .map(|row| ModelRc::new(VecModel::from(row)))
+        .collect();
+    ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+}
+
 /// 设备插入后的**只投影展示轨设备架**：避免为了多一张卡而重建整份工程视图。
 fn inject_display_device_rack(
     ui: &MainWindow,
@@ -1796,23 +1843,7 @@ fn inject_display_device_rack(
         ui.set_device_params(model)
     });
     let extra_params = crate::bridge::device_extra_params_for_rows(devices);
-    let existing_extra = ui.get_device_extra_params();
-    let unchanged = existing_extra.row_count() == extra_params.len()
-        && extra_params.iter().enumerate().all(|(row_idx, row)| {
-            existing_extra.row_data(row_idx).is_some_and(|cur| {
-                cur.row_count() == row.len()
-                    && row.iter().enumerate().all(|(col_idx, item)| {
-                        cur.row_data(col_idx).is_some_and(|prev| prev == *item)
-                    })
-            })
-        });
-    if !unchanged {
-        let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
-            .into_iter()
-            .map(|row| ModelRc::new(VecModel::from(row)))
-            .collect();
-        ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
-    }
+    sync_device_extra_params(ui, extra_params);
     let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
     set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
         ui.set_device_eq_available(v)
@@ -2354,32 +2385,7 @@ pub fn apply_view_domains(
             ui.set_device_params(model)
         });
         let extra_rows = crate::bridge::device_extra_params_for_rows(&view.devices);
-        let current_extra = ui.get_device_extra_params();
-        let mut extra_changed = slint::Model::row_count(&current_extra) != extra_rows.len();
-        if !extra_changed {
-            for (idx, row) in extra_rows.iter().enumerate() {
-                let Some(cur_row) = slint::Model::row_data(&current_extra, idx) else {
-                    extra_changed = true;
-                    break;
-                };
-                if slint::Model::row_count(&cur_row) != row.len()
-                    || row
-                        .iter()
-                        .enumerate()
-                        .any(|(j, item)| slint::Model::row_data(&cur_row, j).as_ref() != Some(item))
-                {
-                    extra_changed = true;
-                    break;
-                }
-            }
-        }
-        if extra_changed {
-            let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_rows
-                .into_iter()
-                .map(|row| ModelRc::new(VecModel::from(row)))
-                .collect();
-            ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
-        }
+        sync_device_extra_params(ui, extra_rows);
         set_str_if_changed(
             ui.get_master_device_label(),
             &view.master_device_label,
