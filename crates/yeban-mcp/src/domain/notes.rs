@@ -4842,6 +4842,8 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
     };
     match kind {
         "add" => {
+            // ISS-MXUH88Q0-2B9977: reject unknown op-level keys (e.g. misplaced trackId).
+            reject_unknown_keys(object, &["kind", "note"], "add", "unknownAddField")?;
             let note = object
                 .get("note")
                 .and_then(Value::as_object)
@@ -4872,10 +4874,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 notes: parse_note_batch(object, ADD_NOTES_KIND, index, false)?,
             })
         }
-        "delete" => Ok(NoteOp::Delete {
-            note_id: read_id(object, "noteId")?,
-            clip_id: read_optional_id(object, "clipId")?,
-        }),
+        "delete" => {
+            // ISS-MXUH88Q0-2B9977: reject unknown op-level keys on delete.
+            reject_unknown_keys(
+                object,
+                &["kind", "noteId", "clipId"],
+                "delete",
+                "unknownDeleteField",
+            )?;
+            Ok(NoteOp::Delete {
+                note_id: read_id(object, "noteId")?,
+                clip_id: read_optional_id(object, "clipId")?,
+            })
+        }
         "move" => {
             reject_move_fields(object)?;
             if !object.contains_key("deltaTick") && !object.contains_key("deltaPitch") {
@@ -5007,6 +5018,21 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     fault_json!(invalid_param, format!("`{QUANTIZE_CLIP_GRID_FIELD}` 必须非零 (0 网格不是网格)"), "reason": "quantizeGridMustBeNonZero",
                         "field": QUANTIZE_CLIP_GRID_FIELD,),
                 );
+            }
+            // ISS-MXT9SMEG-C4046A: cap gridTicks at MAX_TIMELINE_TICK so extreme values fail loudly instead of snapping everything to tick 0.
+            if grid_ticks > yeban_model::project::MAX_TIMELINE_TICK {
+                return Err(fault_json!(
+                    out_of_range,
+                    format!(
+                        "`{QUANTIZE_CLIP_GRID_FIELD}` 越界: {grid_ticks} 超过时间轴上限 {}",
+                        yeban_model::project::MAX_TIMELINE_TICK
+                    ),
+                    "reason": "quantizeGridOutOfRange",
+                    "field": QUANTIZE_CLIP_GRID_FIELD,
+                    "value": grid_ticks,
+                    "min": 1,
+                    "max": yeban_model::project::MAX_TIMELINE_TICK,
+                ));
             }
             let strength = match read_optional_u64(object, QUANTIZE_CLIP_STRENGTH_FIELD)? {
                 None => 1000u16,
@@ -5161,10 +5187,42 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 0,
                 humanize::MAX_FGN_WEIGHT_PERMILLE,
             )?;
+            let time_jitter_ticks =
+                read_optional_u64(object, HUMANIZE_CLIP_TIME_FIELD)?.unwrap_or(0);
+            // ISS-MY6BUAJQ-C18AE3: reject timeJitterTicks beyond model MICRO_TIMING_MAX_ABS (240) instead of silent clamping.
+            let max_time_jitter = u64::try_from(MICRO_TIMING_MAX_ABS).unwrap_or(240);
+            if time_jitter_ticks > max_time_jitter {
+                return Err(fault_json!(
+                    out_of_range,
+                    format!("`{HUMANIZE_CLIP_TIME_FIELD}` 越界: {time_jitter_ticks} 不在 0..={max_time_jitter}"),
+                    "field": HUMANIZE_CLIP_TIME_FIELD,
+                    "value": time_jitter_ticks,
+                    "min": 0,
+                    "max": max_time_jitter,
+                ));
+            }
+            let timing_std_ticks = read_optional_u64(object, HUMANIZE_CLIP_TIMING_STD_FIELD)?;
+            let velocity_std = read_optional_u64(object, HUMANIZE_CLIP_VELOCITY_STD_FIELD)?;
+            // ISS-MXT1U8G0-2848DD: reject structured-only params when model == "uniform".
+            if matches!(model, HumanizeModel::Uniform)
+                && (timing_std_ticks.is_some()
+                    || velocity_std.is_some()
+                    || ar_alpha_permille.is_some()
+                    || hmm_stay_permille.is_some()
+                    || hurst_permille.is_some()
+                    || fgn_weight_permille.is_some())
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    "humanizeClip 在 model = \"uniform\" 下不接受 structured 专属参数（timingStdTicks / velocityStd / arAlphaPermille / hmmStayPermille / hurstPermille / fgnWeightPermille）",
+                    "reason": "humanizeStructuredParamsWithUniformModel",
+                    "field": HUMANIZE_CLIP_MODEL_FIELD,
+                    "hint": "如需使用高斯/AR/HMM/fGn 参数请显式传 model: \"structured\"，否则移除这些参数",
+                ));
+            }
             Ok(NoteOp::HumanizeClip {
                 seed: read_u64(object, HUMANIZE_CLIP_SEED_FIELD)?,
-                time_jitter_ticks: read_optional_u64(object, HUMANIZE_CLIP_TIME_FIELD)?
-                    .unwrap_or(0),
+                time_jitter_ticks,
                 velocity_jitter: read_optional_u16_bounded(
                     object,
                     HUMANIZE_CLIP_VELOCITY_FIELD,
@@ -5173,8 +5231,8 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 )?
                 .map_or(0, |value| u8::try_from(value).unwrap_or(MIDI_VELOCITY_MAX)),
                 model,
-                timing_std_ticks: read_optional_u64(object, HUMANIZE_CLIP_TIMING_STD_FIELD)?,
-                velocity_std: read_optional_u64(object, HUMANIZE_CLIP_VELOCITY_STD_FIELD)?,
+                timing_std_ticks,
+                velocity_std,
                 ar_alpha_permille,
                 hmm_stay_permille,
                 hurst_permille,
@@ -5639,18 +5697,24 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 }
             };
             let name = parse_text(SET_CLIP_PLACEMENT_CUE_NAME_FIELD)?;
-            // 空串不是清除（T-FIX-2021010）：与纯空白名同口径响亮拒绝，
-            // 不得落盘成空 cue.name；清除名称只能显式给 null，省略保留。
-            if matches!(&name, Some(Some(text)) if text.is_empty()) {
-                return Err(fault_json!(
-                    invalid_param,
-                    "setPlacementCue 的 `name` 不得为空字符串（与纯空白名同口径拒绝）；清除 cue 名显式给 null，保留现名省略该字段",
-                    "reason": "placementCueNameMustBeNonEmpty",
-                    "field": format!("ops[].{SET_CLIP_PLACEMENT_CUE_NAME_FIELD}"),
-                    "stateChanged": false,
-                    "hint": "改名给非空字符串；清除名称给 null（回执披露旧值→清除，回读该字段缺省）；不要用空字符串表示清除",
-                ));
-            }
+            // 空串或纯空白不是清除（T-FIX-2021010 / ISS-MYDAM99S-713A79）：trim 后为空一律拒绝。
+            let name = match name {
+                Some(Some(text)) => {
+                    let trimmed = text.trim().to_owned();
+                    if trimmed.is_empty() {
+                        return Err(fault_json!(
+                            invalid_param,
+                            "setPlacementCue 的 `name` 不得为空字符串或纯空白；清除 cue 名显式给 null，保留现名省略该字段",
+                            "reason": "placementCueNameMustBeNonEmpty",
+                            "field": format!("ops[].{SET_CLIP_PLACEMENT_CUE_NAME_FIELD}"),
+                            "stateChanged": false,
+                            "hint": "改名给非空字符串；清除名称给 null（回执披露旧值→清除，回读该字段缺省）；不要用空字符串表示清除",
+                        ));
+                    }
+                    Some(Some(trimmed))
+                }
+                other => other,
+            };
             let number = parse_text(SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD)?;
             let notes = parse_text(SET_CLIP_PLACEMENT_CUE_NOTES_FIELD)?;
             let standby = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD)?;
@@ -6291,12 +6355,39 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         }
         CONNECT_ROUTING_KIND => {
             reject_connect_routing_fields(object)?;
+            let kind = read_required_routing_kind(object, CONNECT_EDGE_KIND_FIELD)?;
+            let gain_db = match object.get(CONNECT_GAIN_FIELD) {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(read_bounded_f32(
+                    object,
+                    CONNECT_GAIN_FIELD,
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+                    "gainOutOfRange",
+                )?),
+            };
+            // ISS-MYCJ0MWB-39C244: reject gainDb on system routing edges consistently with setRoutingGain.
+            if gain_db.is_some()
+                && matches!(
+                    kind,
+                    yeban_model::RoutingKind::TrackToBus | yeban_model::RoutingKind::BusToMaster
+                )
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("路由边类型 {:?} 不支持 gainDb：系统路由边增益不会按预期进入渲染", kind),
+                    "reason": "systemRoutingEdgeGainUnsupported",
+                    "field": CONNECT_GAIN_FIELD,
+                    "edgeKind": format!("{kind:?}"),
+                    "hint": "请改轨道推子/声像或使用 SendToAux 发送边增益",
+                ));
+            }
             Ok(NoteOp::ConnectRouting {
                 edge_id: read_id(object, CONNECT_EDGE_FIELD)?,
                 source_node: read_id(object, CONNECT_SOURCE_FIELD)?,
                 destination_node: read_id(object, CONNECT_DESTINATION_FIELD)?,
-                kind: read_required_routing_kind(object, CONNECT_EDGE_KIND_FIELD)?,
-                gain_db: read_optional_finite_f32(object, CONNECT_GAIN_FIELD)?,
+                kind,
+                gain_db,
             })
         }
         DISCONNECT_ROUTING_KIND => {
@@ -6715,7 +6806,28 @@ fn parse_note_batch(
         notes.push(parse_note(note_object)?);
     }
     let mut seen_notes = std::collections::HashSet::<(u64, u8, u64)>::with_capacity(notes.len());
-    for (index, note) in notes.iter().enumerate() {
+    let mut seen_explicit_ids = std::collections::BTreeSet::<EntityId>::new();
+    for (index, (note, item)) in notes.iter().zip(array.iter()).enumerate() {
+        // ISS-MXVF6KY2-E1B2FA: reject duplicate explicit note.id within the same addChord/addNotes batch.
+        if item
+            .as_object()
+            .and_then(|obj| obj.get("id"))
+            .is_some_and(|v| !v.is_null())
+            && !seen_explicit_ids.insert(note.id)
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`{kind}` 的 `{field}[{index}]` 使用了同批重复的显式 `id`: {}",
+                    note.id.to_canonical_string()
+                ),
+                "reason": "duplicateNoteIdInBatch",
+                "kind": kind,
+                "opIndex": op_index,
+                "noteIndex": index,
+                "noteId": note.id.to_canonical_string(),
+            ));
+        }
         if !seen_notes.insert((note.start_tick, note.pitch, note.duration_ticks)) {
             return Err(fault_json!(invalid_param, format!(
                     "`{kind}` 的 `{field}[{index}]` 与同批另一音符的 \
@@ -7188,32 +7300,6 @@ fn read_required_routing_kind(
                 "received": other,
                 "allowed": ["TrackToBus", "BusToMaster", "SendToAux", "Sidechain"],)),
     }
-}
-
-/// 读一个**可选**的有限 `f32`（键**省略** 与 `null` **同义** ⇒ 都返回 `None`）。
-fn read_optional_finite_f32(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<Option<f32>, Fault> {
-    let raw = some_or_return!(object.get(field), Ok(None));
-    if raw.is_null() {
-        return Ok(None);
-    }
-    let number = raw.as_f64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是数字或 null, 实际收到 {raw}"), "field": field,
-                "reason": "valueMustBeNumberOrNull",
-                "received": raw,)
-    })?;
-    let narrowed = number as f32;
-    if !narrowed.is_finite() {
-        return Err(
-            fault_json!(invalid_param, format!("`{field}` 的增益必须有限, 实际收到 {number}"), "field": field,
-                "reason": "nonFiniteValue",
-                "value": number,
-                "narrowedToF32": true,),
-        );
-    }
-    Ok(Some(narrowed))
 }
 
 /// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符，
@@ -9098,7 +9184,16 @@ fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
                 "reason": "valueMustBeUnsignedInteger",
                 "received": raw,)
     })?;
-    let value = u8::try_from(value).unwrap_or(u8::MAX);
+    let value = u8::try_from(value).map_err(|_| {
+        // ISS-MY6EXOF5-BB10C3: report exact raw u64 value when out of u8 range instead of saturating to 255.
+        fault_json!(invalid_param, format!(
+                "`{TRANSPORT_COUNT_IN_FIELD}` 超出允许范围 0..={max}: 实际收到 {value}                  (预备拍只数 0/1/2 小节, 与界面 `next_count_in_bars` 同域; 越界不会夹取, 请改在范围内)"
+            ), "field": TRANSPORT_COUNT_IN_FIELD,
+                "reason": "valueOutOfRange",
+                "received": value,
+                "min": 0,
+                "max": max,)
+    })?;
     if value > max {
         return Err(fault_json!(invalid_param, format!(
                 "`{TRANSPORT_COUNT_IN_FIELD}` 超出允许范围 0..={max}: 实际收到 {value}                  (预备拍只数 0/1/2 小节, 与界面 `next_count_in_bars` 同域; 越界不会夹取, 请改在范围内)"
@@ -9444,6 +9539,16 @@ fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
                 "reason": "nonFiniteValue",),
         );
     }
+    // ISS-MYCUI330-3FD223: reject non-zero f64 values that silently underflow to 0.0 in f32.
+    if number != 0.0 && value == 0.0 {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{field}` 收窄到 f32 时下溢为 0.0: 输入 {number}"),
+            "field": field,
+            "value": number,
+            "reason": "valueUnderflowsF32",
+        ));
+    }
     Ok(value)
 }
 
@@ -9629,6 +9734,15 @@ fn read_phonemes(object: &Map<String, Value>) -> Result<Vec<String>, Fault> {
                     "`{PHONEMES_FIELD}` 中的每个音素必须是字符串, 实际收到 {item}"
                 ))
             })?;
+            if text.trim().is_empty() {
+                // ISS-MXSY3IZE-7E79B7: reject empty or whitespace-only phoneme strings loudly.
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`{PHONEMES_FIELD}` 中的音素不得为空或纯空白"),
+                    "field": PHONEMES_FIELD,
+                    "reason": "emptyPhonemeEntry",
+                ));
+            }
             if text.len() > MAX_PHONEME_BYTES {
                 return Err(fault_json!(
                     out_of_range,
@@ -11677,6 +11791,20 @@ fn op_is_same_value(op: &Op) -> bool {
             new_send_db,
             ..
         } => old_reverse == new_reverse && old_pan == new_pan && old_send_db == new_send_db,
+        // ISS-MXSPJ7BK-D2A769: include SetNoteExpression so identical expression writes are treated as no-op.
+        Op::SetNoteExpression {
+            old_probability,
+            old_ratchet,
+            old_micro_timing_ticks,
+            new_probability,
+            new_ratchet,
+            new_micro_timing_ticks,
+            ..
+        } => {
+            old_probability == new_probability
+                && old_ratchet == new_ratchet
+                && old_micro_timing_ticks == new_micro_timing_ticks
+        }
         // T-FIX-2020578：setParam delta=0（或绝对值等于当前值）不再空转建提交，
         // 走既有 noOpCount / noOp warning / applied:false 披露。
         Op::SetParam {
@@ -14129,6 +14257,22 @@ fn compile_inner_tracked(
                             "reason": "clipPlacementNotFound",
                             "hint": clip_placement_not_found_hint(track, placement_id),)
                 })?;
+                if new_loop_config.enabled && new_loop_config.end_tick <= new_loop_config.start_tick
+                {
+                    // ISS-MY6NDIGR-BB317F: reject inverted or empty loop interval cleanly with explicit bounds.
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "loopEndTick ({}) 必须严格大于 loopStartTick ({})",
+                            new_loop_config.end_tick, new_loop_config.start_tick
+                        ),
+                        "field": format!("{}.{}", SET_CLIP_PLACEMENT_LOOP_KIND, LOOP_END_TICK_FIELD),
+                        "reason": "loopRangeInverted",
+                        "placementId": placement_id.to_canonical_string(),
+                        "loopStartTick": new_loop_config.start_tick,
+                        "loopEndTick": new_loop_config.end_tick,
+                    ));
+                }
                 if new_loop_config.enabled
                     && placement.duration_ticks > 0
                     && new_loop_config.end_tick > placement.duration_ticks
@@ -14579,6 +14723,16 @@ fn compile_inner_tracked(
                 kind,
                 gain_db,
             } => {
+                // ISS-MY6VTX2H-591BA6: reject Sidechain self-loop explicitly before graph mutation.
+                if *kind == yeban_model::RoutingKind::Sidechain && source_node == destination_node {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("Sidechain 路由边不得自环: source == destination == {source_node}"),
+                        "reason": "sidechainSelfLoop",
+                        "edgeId": edge_id.to_canonical_string(),
+                        "nodeId": source_node.to_canonical_string(),
+                    ));
+                }
                 for endpoint in [*source_node, *destination_node] {
                     if !project.routing_graph.nodes.contains(&endpoint) {
                         return Err(fault_json!(entity_not_found, format!(
@@ -14773,6 +14927,16 @@ fn compile_inner_tracked(
                 name.as_deref(),
             )?,
             NoteOp::AddRoutingNode { node_id } => {
+                if !project.tracks.contains_key(node_id) {
+                    // ISS-MXSOYUG7-FAE904 / ISS-MY7GZHU0-467B45: refuse dangling routing nodes with no backing track.
+                    return Err(fault_json!(
+                        entity_not_found,
+                        format!("工程 tracks 里没有身份 {node_id} 的音轨，不能为不存在的音轨创建路由节点"),
+                        "nodeId": node_id.to_canonical_string(),
+                        "reason": "routingNodeTrackNotFound",
+                        "hint": "addRoutingNode 必须指向工程中已存在的 trackId（含同批更早的 addTrack）；请先创建音轨或核对 yeban_query_project 的 tracks[]",
+                    ));
+                }
                 if project.routing_graph.nodes.contains(node_id) {
                     let auto_wired = auto_wired_add_track_nodes.contains(node_id);
                     let hint = if auto_wired {
@@ -15076,10 +15240,32 @@ fn compile_inner_tracked(
                     color: None,
                     slots: Default::default(),
                 });
+                let new_scene = patch.apply_to(&base);
+                // ISS-MY65VJZ7-5B3324: reject duplicate scene names (trim + NFC).
+                let scene_name_key = display_name_key(&new_scene.name);
+                if !scene_name_key.is_empty()
+                    && let Some(other) = project
+                        .scenes
+                        .values()
+                        .find(|s| s.id != *scene_id && display_name_key(&s.name) == scene_name_key)
+                {
+                    return Err(fault_json!(
+                        conflict,
+                        format!(
+                            "场景名 `{}` 与既有场景 `{}` ({}) 重名",
+                            new_scene.name, other.name, other.id
+                        ),
+                        "reason": "duplicateSceneName",
+                        "name": new_scene.name,
+                        "sceneId": scene_id.to_canonical_string(),
+                        "existingSceneId": other.id.to_canonical_string(),
+                        "hint": "场景名在工程内必须唯一，请换一个未占用的名称",
+                    ));
+                }
                 Op::SetScene {
                     scene_id: *scene_id,
                     old_scene: current,
-                    new_scene: patch.apply_to(&base),
+                    new_scene,
                 }
             }
             NoteOp::RemoveTrack { track_id: target } => {
@@ -16578,6 +16764,7 @@ pub(crate) fn placement_cue_name_key(name: &str) -> String {
 /// placement 及其终态编号、所在音轨与起始 tick，整批原子拒绝。
 fn duplicate_placement_cue_name_fault(
     project: &YebanProjectV1,
+    final_names: &BTreeMap<BatchNameKey, &str>,
     final_numbers: &BTreeMap<EntityId, String>,
     name: &str,
     existing: BatchNameKey,
@@ -16585,6 +16772,7 @@ fn duplicate_placement_cue_name_fault(
     op_index: usize,
 ) -> Fault {
     let conflicting_id = existing.id();
+    let existing_name = final_names.get(&existing).copied().unwrap_or(name);
     let conflicting_number = conflicting_id
         .and_then(|id| final_numbers.get(&id).cloned())
         .unwrap_or_default();
@@ -16599,7 +16787,7 @@ fn duplicate_placement_cue_name_fault(
     fault_json!(
         conflict,
         format!(
-            "placement {} 的 cue 名称 `{name}` 与已有 placement {} 的 cue 名称重复（编号 `{conflicting_number}`）；cue 名称在工程内唯一（trim 后 ASCII 大小写不敏感，空名不参与），整批已原子拒绝，工程状态未变",
+            "placement {} 的 cue 名称 `{name}` 与已有 placement {} 的 cue 名称 `{existing_name}` 重复（编号 `{conflicting_number}`）；cue 名称在工程内唯一（trim 后 ASCII 大小写不敏感，空名不参与），整批已原子拒绝，工程状态未变",
             introduced.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string()),
             existing.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string())
         ),
@@ -16609,7 +16797,7 @@ fn duplicate_placement_cue_name_fault(
         "placementId": introduced.id().map(|id| id.to_canonical_string()),
         "proposedName": name,
         "conflictingPlacementId": conflicting_id.map(|id| id.to_canonical_string()),
-        "existingName": name,
+        "existingName": existing_name,
         "existingNumber": conflicting_number.clone(),
         "conflictingNumber": conflicting_number,
         "conflictingTrackId": conflicting_placement.map(|(track_id, _)| track_id.to_canonical_string()),
@@ -16921,6 +17109,7 @@ fn validate_batch_final_uniqueness(project: &YebanProjectV1, ops: &[NoteOp]) -> 
             |name, existing, introduced_key, op_index| {
                 duplicate_placement_cue_name_fault(
                     project,
+                    &final_names,
                     &final_numbers,
                     name,
                     existing,

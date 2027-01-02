@@ -1943,15 +1943,37 @@ fn project_view_sparse_direct(
                 out.insert("take_groups".to_owned(), val);
             }
             "lyrics" => {
+                // ISS-MY14VTI9: paginate lyrics using selector_window_bounds matching scenes.
                 let val = if project.lyrics.is_empty() {
                     Value::Null
                 } else {
-                    to_val(&project.lyrics)?
+                    let (_, start, end) = selector_window_bounds(project.lyrics.len(), page_query);
+                    let mut items = Vec::with_capacity(end.saturating_sub(start));
+                    for line in project
+                        .lyrics
+                        .iter()
+                        .skip(start)
+                        .take(end.saturating_sub(start))
+                    {
+                        items.push(to_val(line)?);
+                    }
+                    Value::Array(items)
                 };
                 out.insert("lyrics".to_owned(), val);
             }
             "markers" => {
-                out.insert("markers".to_owned(), to_val(&project.markers)?);
+                // ISS-MY73WQG2-6C838E: paginate markers using selector_window_bounds matching scenes.
+                let (_, start, end) = selector_window_bounds(project.markers.len(), page_query);
+                let mut items = Vec::with_capacity(end.saturating_sub(start));
+                for marker in project
+                    .markers
+                    .iter()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                {
+                    items.push(to_val(marker)?);
+                }
+                out.insert("markers".to_owned(), Value::Array(items));
             }
             "sections" => {
                 out.insert("sections".to_owned(), to_val(&project.sections)?);

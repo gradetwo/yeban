@@ -709,7 +709,8 @@ pub fn snapshot(
         );
         if let Some(track) = track {
             data.insert("track".to_owned(), track_value(project, track));
-            data.insert("sends".to_owned(), send_edges_value(project, None));
+            // ISS-MY6T2T56: filter delta sends by requested track_id matching full snapshot.
+            data.insert("sends".to_owned(), send_edges_value(project, track_id));
         }
         data.insert(
             "stateRevision".to_owned(),

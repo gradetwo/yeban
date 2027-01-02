@@ -6385,6 +6385,21 @@ fn build_single_pass(
 ) -> Result<RenderArtifact, Fault> {
     let path = request.output_path(project_path)?;
     store::guard_file_output(&path, Some(project_path), request.format())?;
+    // ISS-MY6ID7DX-A2C573: fail fast before expensive DSP render if parent dir does not exist.
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
+            "reason": "outputParentDirectoryMissing",
+            "field": "path",
+            "path": path.display().to_string(),
+            "parent": parent.display().to_string(),
+            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
+        ));
+    }
     if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
         return Err(Fault::render_cancelled());
     }

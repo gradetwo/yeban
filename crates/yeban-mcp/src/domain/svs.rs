@@ -98,20 +98,39 @@ fn resolve_config_with_env(
     allow_insecure_http: bool,
 ) -> Result<SvsConfig, Fault> {
     let (raw, from_tool_arg) = match service_url_arg {
-        Some(url) if !url.is_empty() => (url.to_owned(), true),
-        _ => match env_service_url {
+        // ISS-MXU2CEDV-84C535: explicit empty service_url must fail loudly rather than hitting default 127.0.0.1:8000.
+        Some(url) if url.trim().is_empty() => {
+            return Err(fault_json!(
+                invalid_param,
+                "`service_url` 不得为空字符串；省略该参数以使用默认值或环境变量配置",
+                "field": "service_url",
+                "reason": "parameterMustBeNonEmpty",
+            ));
+        }
+        Some(url) => (url.to_owned(), true),
+        None => match env_service_url {
             Some(url) if !url.is_empty() => (url.to_owned(), false),
             _ => (DEFAULT_SERVICE_URL.to_owned(), false),
         },
     };
     let base_url = raw.trim_end_matches('/').to_owned();
-    let (scheme, _) = base_url.split_once("://").ok_or_else(|| {
-        fault_json!(invalid_param, format!("`service_url` 必须是 http(s) 地址: {raw}"), "field": "service_url", "reason": "serviceUrlNotHttp")
+    let (scheme, rest) = base_url.split_once("://").ok_or_else(|| {
+        fault_json!(invalid_param, "`service_url` 必须是 http(s) 地址".to_owned(), "field": "service_url", "reason": "serviceUrlNotHttp")
     })?;
     if scheme != "http" && scheme != "https" {
         return Err(
-            fault_json!(invalid_param, format!("`service_url` 只支持 http/https 地址: {base_url}"), "field": "service_url", "reason": "serviceUrlNotHttp"),
+            fault_json!(invalid_param, format!("`service_url` 只支持 http/https 协议，收到 `{scheme}`"), "field": "service_url", "reason": "serviceUrlNotHttp"),
         );
+    }
+    // ISS-MY79M95P-A13DD1: reject URL userinfo credentials loudly and never echo raw credentials.
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    if authority.contains('@') {
+        return Err(fault_json!(
+            invalid_param,
+            "`service_url` 不允许包含 userinfo 凭据（user:pass@）；请通过环境变量配置 API key",
+            "field": "service_url",
+            "reason": "serviceUrlUserinfoForbidden",
+        ));
     }
     let target = parse_http_target(&base_url)?;
     if from_tool_arg && !is_loopback_host(&target.host) {

@@ -2029,6 +2029,21 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     if !has_extension(&resolved, PROJECT_EXTENSION) {
         return Err(extension_fault(output, &[PROJECT_EXTENSION], &resolved));
     }
+    // ISS-MXSIZYZS: reject missing or non-directory parent before writing project bytes.
+    if let Some(parent) = resolved.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
+            "reason": "outputParentDirectoryMissing",
+            "field": "path",
+            "path": output.display().to_string(),
+            "parent": parent.display().to_string(),
+            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
+        ));
+    }
     Ok(())
 }
 

@@ -900,7 +900,40 @@ pub fn run_preflight(
         }
     }
 
-    // 5. Correction devices summary (REQ-14)
+    // 5. Export end marker / padding validation (ISS-MYCDRPS6-466427)
+    if let Some(export_end) = project.export_end_config() {
+        if let Some(marker_name) = export_end.end_marker_name.as_deref()
+            && project.export_end_marker_tick(marker_name).is_none()
+        {
+            warnings.push(json!({
+                "code": "exportEndMarkerNotFound",
+                "markerName": marker_name,
+                "message": format!("exportEnd 引用的标记/段落 `{marker_name}` 不存在"),
+            }));
+        }
+        if let Some(pad) = export_end.end_padding_seconds
+            && (pad < 0.0 || !pad.is_finite())
+        {
+            errors.push(json!({
+                "code": "schemaValidationFailed",
+                "field": "exportEnd.endPaddingSeconds",
+                "value": pad,
+                "message": "exportEnd.endPaddingSeconds 必须是非负有限数",
+            }));
+        }
+        if let Some(dur) = export_end.end_duration_seconds
+            && (dur <= 0.0 || !dur.is_finite())
+        {
+            errors.push(json!({
+                "code": "schemaValidationFailed",
+                "field": "exportEnd.endDurationSeconds",
+                "value": dur,
+                "message": "exportEnd.endDurationSeconds 必须是正有限数",
+            }));
+        }
+    }
+
+    // 6. Correction devices summary (REQ-14)
     let correction_count = project
         .tracks
         .values()

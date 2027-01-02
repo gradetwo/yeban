@@ -327,11 +327,19 @@ fn resolve_track_by_name(
                     "hint".to_owned(),
                     Value::from(locale.render(Msg::AmbiguousTrackNameHint, &[])),
                 );
-                attach_capped_candidates(
-                    &mut payload,
-                    total,
-                    candidate_ids.into_iter().map(Value::from).collect(),
-                );
+                let display = project.display_track_ids();
+                let candidate_objects: Vec<Value> = matches
+                    .iter()
+                    .map(|track| {
+                        serde_json::json!({
+                            "trackId": track.id.to_canonical_string(),
+                            "name": track.name,
+                            "index": display.iter().position(|id| id == &track.id),
+                        })
+                    })
+                    .collect();
+                // ISS-MXSOI589-C72D83: include {trackId, name, index} objects matching ambiguous-name branch.
+                attach_capped_candidates(&mut payload, total, candidate_objects);
                 return Err(Fault::invalid_param(
                     locale.render(Msg::RefConflict, &["track", &given]),
                     Value::Object(payload),
@@ -427,11 +435,18 @@ fn resolve_clip_by_name(
                     "hint".to_owned(),
                     Value::from(locale.render(Msg::AmbiguousClipNameHint, &[])),
                 );
-                attach_capped_candidates(
-                    &mut payload,
-                    total,
-                    candidate_ids.into_iter().map(Value::from).collect(),
-                );
+                let candidate_objects: Vec<Value> = matches
+                    .iter()
+                    .map(|entry| {
+                        serde_json::json!({
+                            "clipId": entry.id.to_canonical_string(),
+                            "name": entry.name,
+                            "placements": clip_placements(project, &entry.id),
+                        })
+                    })
+                    .collect();
+                // ISS-MXSOI589-C72D83: include {clipId, name, placements} objects matching ambiguousClipName branch.
+                attach_capped_candidates(&mut payload, total, candidate_objects);
                 return Err(Fault::invalid_param(
                     locale.render(Msg::RefConflict, &["clip", &given]),
                     Value::Object(payload),

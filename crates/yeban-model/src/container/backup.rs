@@ -61,6 +61,10 @@ pub fn rotate_project_backups(path: &Path, keep: usize) -> std::io::Result<Optio
     if !is_project || !path.is_file() {
         return Ok(None);
     }
+    // ISS-MYC24M99: never rotate a 0-byte empty file into .bak and push out healthy backups.
+    if std::fs::metadata(path).is_ok_and(|m| m.len() == 0) {
+        return Ok(None);
+    }
     let staged = staging_backup_path(path);
     let _ = std::fs::remove_file(&staged);
     if let Err(err) = std::fs::copy(path, &staged) {
@@ -91,6 +95,10 @@ pub fn rotate_project_backups_for_atomic_replace(
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"));
     if !is_project || !path.is_file() {
+        return Ok(None);
+    }
+    // ISS-MYC24M99: never rotate a 0-byte empty file into .bak and push out healthy backups.
+    if std::fs::metadata(path).is_ok_and(|m| m.len() == 0) {
         return Ok(None);
     }
     let staged = staging_backup_path(path);

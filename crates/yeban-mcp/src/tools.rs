@@ -1017,6 +1017,8 @@ pub fn breath_gap_items() -> Value {
 pub fn refined_note_items() -> Value {
     serde_json::json!({
         "type": "object",
+        // ISS-MXT2Y2UN-0F916E: match runtime-required fields in sample_edit.rs.
+        "required": ["preS", "vopS", "offS", "anchored", "confidence", "f0MedianHz", "hnrDb"],
         "properties": {
             "preS": { "type": "number" },
             "vopS": { "type": "number" },

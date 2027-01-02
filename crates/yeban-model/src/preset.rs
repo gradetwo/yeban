@@ -95,6 +95,7 @@ pub enum PresetSendEffect {
 
 /// 预制里的一条发送：目标 Aux 名与增益（dB）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PresetSend {
     /// 目标 Aux 名（如 `Room` / `Hall`）。
     pub aux: String,

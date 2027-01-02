@@ -4330,7 +4330,8 @@ impl Op {
             } => {
                 self.reject_if(new_lane.target != *target)?;
                 self.reject_if(old_lane.as_ref().is_some_and(|lane| lane.target != *target))?;
-                doc.track(&target.track_id())?;
+                // ISS-MY7IVQZO-4D95B5: validate full target (track/device slot/param/send edge), not just track existence.
+                target.validate_against(doc)?;
                 new_lane.validate()?;
                 // 全默认（隐式形状）泳道是合法的显式创建结果
                 // (ISS-MYAMCODH-E7C43E)，不再拒绝；前置条件按

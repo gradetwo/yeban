@@ -1187,7 +1187,13 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     paths.dedup();
     let mut presets = Vec::new();
     let mut skipped = Vec::new();
+    let mut seen_ids: std::collections::BTreeMap<String, PathBuf> =
+        std::collections::BTreeMap::new();
     for path in paths {
+        let file_label = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
         // skipped 带失败原因（T-FIX-2020336）：只给文件名时用户无从知道
         // 文件为何被跳过（如旧版 ping_pong 布尔形态曾整批静默消失）。
         let parsed = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
@@ -1197,14 +1203,30 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
             })
             .and_then(|bytes| Preset::parse(&bytes).map_err(|error| error.to_string()));
         match parsed {
-            Ok(preset) => presets.push((preset, path)),
-            Err(reason) => skipped.push(format!(
-                "{}: {reason}",
-                path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                )
-            )),
+            Ok(preset) => {
+                // ISS-MXV0J5ZS / ISS-MY6SM1OP / ISS-MY6G60ON: warn when preset.id mismatches filename stem
+                // and deduplicate duplicate IDs loudly instead of returning colliding entries.
+                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                let expected_id = format!("user:{stem}");
+                if preset.id.starts_with("user:") && preset.id != expected_id {
+                    skipped.push(format!(
+                        "{file_label}: preset.id `{}` does not match filename stem `{expected_id}`",
+                        preset.id
+                    ));
+                    continue;
+                }
+                if let Some(first_path) = seen_ids.get(&preset.id) {
+                    skipped.push(format!(
+                        "{file_label}: duplicate preset.id `{}` already loaded from `{}`",
+                        preset.id,
+                        first_path.display()
+                    ));
+                    continue;
+                }
+                seen_ids.insert(preset.id.clone(), path.clone());
+                presets.push((preset, path));
+            }
+            Err(reason) => skipped.push(format!("{file_label}: {reason}")),
         }
     }
     (presets, skipped)
@@ -1815,13 +1837,28 @@ pub fn list_presets_json_filtered(
         }
     }
     if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
-        let q_lower = q.to_ascii_lowercase();
+        // ISS-MY6HM5GD-4CD039: multi-word AND matching across id, name, instrument, macros, and sends[].aux.
+        let tokens: Vec<String> = q.split_whitespace().map(str::to_ascii_lowercase).collect();
         rows.retain(|row| {
-            ["id", "name", "instrument"].iter().any(|field| {
-                row[*field]
-                    .as_str()
-                    .is_some_and(|s| s.to_ascii_lowercase().contains(&q_lower))
-            })
+            let matches_token = |tok: &str| {
+                ["id", "name", "instrument"].iter().any(|field| {
+                    row[*field]
+                        .as_str()
+                        .is_some_and(|s| s.to_ascii_lowercase().contains(tok))
+                }) || row["macros"].as_array().is_some_and(|arr| {
+                    arr.iter().any(|m| {
+                        m.as_str()
+                            .is_some_and(|s| s.to_ascii_lowercase().contains(tok))
+                    })
+                }) || row["sends"].as_array().is_some_and(|arr| {
+                    arr.iter().any(|s| {
+                        s["aux"]
+                            .as_str()
+                            .is_some_and(|a| a.to_ascii_lowercase().contains(tok))
+                    })
+                })
+            };
+            tokens.iter().all(|tok| matches_token(tok))
         });
     }
     sort_preset_rows(&mut rows, sort);
@@ -2973,12 +3010,15 @@ pub fn build_apply_ops(
     if categories.contains(&"mix") {
         // T-FIX-2017105：整轨快照捕获的推子/声像/静音/独奏必须真实恢复，
         // 不得捕获了却静默丢弃；旧文件只有 mute/solo 时只恢复写了的项。
+        // ISS-MYBVEXNG-B7F848: only claim "mix" applied when preset actually carries Track-scope mix data.
+        let mut mix_present = false;
         if let Some(mix) = preset.mix {
             // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db/pan/mute/solo
             // 只是快照缺省值（0 dB / pan 0.0 / 未静音 / 未独奏）；应用到已有混音轨道时
             // 不得静默改写用户的声像、推子、静音或独奏状态。
             // 只有整轨快照（Track scope）才恢复混音条参数。
             if preset.scope == PresetScope::Track {
+                mix_present = true;
                 if let Some(fader_db) = mix.fader_db
                     && fader_db != track.volume_db
                 {
@@ -3023,7 +3063,14 @@ pub fn build_apply_ops(
                 }
             }
         }
-        applied.push("mix".to_owned());
+        if mix_present {
+            applied.push("mix".to_owned());
+        } else {
+            warnings.push(format!(
+                "preset `{}` has no Track-scope `mix` section; mix category was not applied",
+                preset.id
+            ));
+        }
     }
     let preset_internal_inst = preset
         .devices

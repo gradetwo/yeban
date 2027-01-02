@@ -2235,6 +2235,15 @@ fn next_step_for_domain_inner(
                 "action": "同批 points 含重复 tick：先移除或合并重复 tick 的条目（不要改成 tick 0，避免覆盖已有 tick 0 的点），并保持 tick 升序后重试"
             });
         }
+        Some("automationTickAmbiguous") => {
+            // ISS-MY637HQ4-927E6C: guide caller to pick an explicit pointId instead of replaying tick.
+            return json!({
+                "tool": call.tool.name,
+                "arguments": {},
+                "needsReplacement": true,
+                "action": "该 tick 存在多个自动化点：改用 data.candidatePointIds 中的精确 pointId 重试，不要原样重放按 tick 寻址的调用"
+            });
+        }
         Some("proposalNotOpen" | "proposalAlreadyMerged" | "proposalAlreadyRejected") => {
             return json!({
                 "tool": "yeban_list_proposals",
@@ -2327,9 +2336,11 @@ fn next_step_for_domain_inner(
             .get("ops")
             .and_then(Value::as_array)
             .map(|items| {
+                // ISS-MY6QR3OK-9DF3BE: keep only ONE removeTrack op so replaying never loops on 2+ removeTracks.
                 items
                     .iter()
                     .filter(|item| item.get("kind").and_then(Value::as_str) == Some("removeTrack"))
+                    .take(1)
                     .cloned()
                     .collect()
             })
@@ -2463,16 +2474,19 @@ fn next_step_for_domain_inner(
                     );
                 }
                 step
-            } else if let Some(first) = accepted.first().cloned() {
+            } else if !accepted.is_empty() {
+                // ISS-MY7GZIQK-B92CA2: never silently substitute accepted.first() (e.g. afro_cuban);
+                // emit a marked placeholder with needsReplacement: true so literal replay cannot pick wrong genre.
                 let mut step = next_step_with_arguments(
                     call.tool.name,
-                    corrected_with_value(call, path, first),
+                    corrected_with_value(call, path, Value::from("<replace>")),
                 );
                 if let Value::Object(map) = &mut step {
+                    map.insert("needsReplacement".to_owned(), Value::Bool(true));
                     map.insert(
                         "action".to_owned(),
                         Value::from(
-                            "未找到匹配样式；此处仅填入 availablePresets/availableStyles 中的一个有效示例值，请按需要替换",
+                            "未找到匹配样式；请从 availablePresets/availableStyles 中选一个有效值替换占位符后重试（不自动替选其他流派）",
                         ),
                     );
                 }

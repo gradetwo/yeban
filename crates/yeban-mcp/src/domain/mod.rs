@@ -2394,6 +2394,17 @@ impl Plan {
                     ),
                 );
                 preview.insert("wouldSkip".to_owned(), Value::from(!force && !changed));
+                // ISS-MYC0KDXL-1ADB09 / ISS-MYC3WSLV-82974D: include pending proposal disclosures in dryRun save preview.
+                if let Some(pending) = pending_proposals_value(
+                    domain,
+                    if !force && !changed {
+                        PendingDisclosure::SaveSkipped
+                    } else {
+                        PendingDisclosure::Saved
+                    },
+                ) {
+                    preview.insert("pendingProposals".to_owned(), pending);
+                }
             }
             Self::Close {
                 save_first,
@@ -4198,6 +4209,16 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "sample": sample_name,
                     "available": BUILTIN_SAMPLE_NAMES,)
         })?;
+        if arg_bool(call, "migrationDryRun", false) || arg_bool(call, "autoMigrate", false) {
+            return Err(fault_json!(
+                invalid_param,
+                "`sample` 与 `migrationDryRun` / `autoMigrate` 相互矛盾：内置样本无需旧版迁移",
+                "reason": "migrationModeWithSample",
+                "field": "migrationDryRun",
+                "sample": sample_name,
+                "hint": "打开内置样本请去掉 migrationDryRun/autoMigrate；迁移旧工程请改传 path",
+            ));
+        }
         if read_only {
             return Err(
                 fault_json!(invalid_param, "内置样本必须打开为**可写副本** (readOnly: true 与之矛盾)", "reason": "sampleIsNotReadOnly", "sample": sample_name),
@@ -4449,7 +4470,15 @@ fn plan_create(
 /// `yeban_save_project`。
 fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
-    let requested_path = arg_optional_string(call, "path")?.map(PathBuf::from);
+    let requested_path = arg_optional_string(call, "path")?.map(|raw| {
+        // ISS-MY7FHPUL: normalize relative save-as paths to absolute so active_path stays canonical.
+        let p = PathBuf::from(raw);
+        if p.is_absolute() {
+            p
+        } else {
+            std::env::current_dir().map_or(p.clone(), |cwd| cwd.join(p))
+        }
+    });
     let save_as = requested_path
         .as_ref()
         .is_some_and(|path| !store::paths_refer_to_same_target(path, &active.path));
@@ -4752,6 +4781,20 @@ fn save_material(
 fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
     let save_first = arg_bool(call, "saveFirst", true);
+    if save_first && active.ephemeral_sample_copy && domain.is_dirty() {
+        // ISS-MXVN3BD9-1A7C22: closing a dirty ephemeral sample copy with saveFirst:true would save to a temp file that close immediately deletes.
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "工程 `{}` 是示例临时副本（关闭后会被删除），且存在未保存修改；请先用 yeban_save_project 传入新 `path` 另存，或显式传 saveFirst:false 丢弃修改后关闭",
+                active.path.display()
+            ),
+            "reason": "ephemeralSampleRequiresPath",
+            "path": active.path.display().to_string(),
+            "hint": "调用 yeban_save_project 并传入新的 `path` 参数另存，或传 saveFirst:false 丢弃修改关闭",
+            "saveAsParameter": "path",
+        ));
+    }
     if save_first && !active.path_is_save_target && domain.is_dirty() {
         let source = active
             .protected_source_path
@@ -7395,8 +7438,16 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if usize::from(has_moves) + usize::from(has_order) + usize::from(has_single) > 1
         && (has_moves || has_order)
     {
-        return Err(Fault::invalid_param_msg(
+        return Err(fault_json!(
+            invalid_param,
             locale.render(Msg::MoveFormsExclusive, &[]),
+            "reason": "moveFormsExclusive",
+            "field": "moves",
+            "nextStep": {
+                "action": "moves / trackOrder / (trackId|trackName|trackIndex + newIndex) 三种形态互斥，只保留一种后重试",
+                "tool": "yeban_move_track",
+                "needsReplacement": true,
+            },
         ));
     }
 
@@ -12511,6 +12562,21 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         domain.export_sandbox_project_path(),
         "wav",
     )?;
+    // ISS-MXSLPBP5-FF5F8C: fail fast before rendering if parent directory is missing or not a directory.
+    if let Some(parent) = request.path.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
+            "reason": "outputParentDirectoryMissing",
+            "field": "path",
+            "path": request.path.display().to_string(),
+            "parent": parent.display().to_string(),
+            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
+        ));
+    }
     if !arg_bool(call, "overwrite", false) {
         store::ensure_export_target_absent(&request.path)?;
     }
@@ -18267,8 +18333,23 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 warnings.push(removed_warning(*placement_id, cue));
             }
         }
-        Op::MoveClipPlacement { placement_id, .. }
-        | Op::MoveClipPlacementToTrack { placement_id, .. } => {
+        Op::MoveClipPlacement {
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+            ..
+        } if old_start_tick != new_start_tick => {
+            if let Some(cue) = base_project.placement_cues.get(placement_id) {
+                warnings.push(serde_json::json!({
+                    "code": "placementCueMoved",
+                    "placementId": placement_id.to_canonical_string(),
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "hint": "被移动的摆放带有 placement cue，cue 已随摆放保留关联并随迁到新位置",
+                }));
+            }
+        }
+        Op::MoveClipPlacementToTrack { placement_id, .. } => {
             if let Some(cue) = base_project.placement_cues.get(placement_id) {
                 warnings.push(serde_json::json!({
                     "code": "placementCueMoved",
@@ -21350,7 +21431,8 @@ fn apply_reject(
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,
-        "archived": true,
+        // ISS-MYBOIUV7-2E0A75 / ISS-MY7M0SEL-537A46: only claim archived when persisted to disk.
+        "archived": persisted,
         "reason": reason,
         "persisted": persisted,
         "nextStep": next_step,
