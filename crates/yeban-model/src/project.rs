@@ -2136,6 +2136,20 @@ impl SectionV3 {
         if self.end_tick <= self.start_tick {
             return Err(ModelError::ZeroDuration);
         }
+        if self.start_tick > MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "section.start_tick",
+                value: self.start_tick,
+                max: MAX_TIMELINE_TICK,
+            });
+        }
+        if self.end_tick > MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "section.end_tick",
+                value: self.end_tick,
+                max: MAX_TIMELINE_TICK,
+            });
+        }
         Ok(())
     }
 }
@@ -4244,6 +4258,76 @@ mod transport_config_validation_tests {
             bad_note.validate(),
             Err(ModelError::NoteTextTooLong { .. })
         ));
+    }
+
+    #[test]
+    fn section_ticks_are_capped_like_other_timeline_entities() {
+        use super::{MAX_TIMELINE_TICK, SectionV3};
+        use crate::{EntityId, Op};
+
+        let at_cap = SectionV3 {
+            id: EntityId::new(),
+            name: "Whole".to_owned(),
+            start_tick: 0,
+            end_tick: MAX_TIMELINE_TICK,
+            color: None,
+        };
+        at_cap.validate().expect("section ending at cap is valid");
+
+        let mut over_end = at_cap.clone();
+        over_end.end_tick = MAX_TIMELINE_TICK + 1;
+        assert!(matches!(
+            over_end.validate(),
+            Err(ModelError::TimelineTickOutOfRange {
+                field: "section.end_tick",
+                value,
+                max,
+            }) if value == MAX_TIMELINE_TICK + 1 && max == MAX_TIMELINE_TICK
+        ));
+
+        let over_start = SectionV3 {
+            id: EntityId::new(),
+            name: "Late".to_owned(),
+            start_tick: MAX_TIMELINE_TICK + 1,
+            end_tick: MAX_TIMELINE_TICK + 2,
+            color: None,
+        };
+        assert!(matches!(
+            over_start.validate(),
+            Err(ModelError::TimelineTickOutOfRange {
+                field: "section.start_tick",
+                value,
+                max,
+            }) if value == MAX_TIMELINE_TICK + 1 && max == MAX_TIMELINE_TICK
+        ));
+
+        let mut project = YebanProjectV1::default();
+        project.sections.insert(over_end.id, over_end.clone());
+        assert!(matches!(
+            project.validate(),
+            Err(ModelError::TimelineTickOutOfRange {
+                field: "section.end_tick",
+                ..
+            })
+        ));
+
+        project.sections.clear();
+        let op = Op::SetSection {
+            section_id: over_end.id,
+            old_section: None,
+            new_section: over_end,
+        };
+        let error = op
+            .precondition(&project)
+            .expect_err("op precondition must reject over-cap section");
+        assert!(matches!(
+            error,
+            ModelError::TimelineTickOutOfRange {
+                field: "section.end_tick",
+                ..
+            }
+        ));
+        assert!(project.sections.is_empty());
     }
 
     #[test]
