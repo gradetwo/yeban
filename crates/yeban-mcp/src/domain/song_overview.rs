@@ -622,7 +622,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
                 provider: "score-only".to_owned(),
                 resolution: request.resolution,
             });
-        let (overview, _internal_hit) = {
+        let (overview, cache_hit) = {
             let mut cache = domain
                 .song_overview_cache()
                 .lock()
@@ -637,8 +637,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
                 },
             )?
         };
-        // Preserve documented contract (`cacheHit: false` on scoreOnly) while reusing cached overview.
-        (overview, "score-only", false)
+        (overview, "score-only", cache_hit)
     } else {
         let provider = domain.song_overview_provider().ok_or_else(|| {
             fault_json!(conflict, "本会话没有总览分析 provider：宿主既没有注入 provider、也没有装上本 crate \

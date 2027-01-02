@@ -236,7 +236,7 @@ fn export_stems_dry_run_skips_render_and_score_only_overview_caches() {
     )
     .expect("plan overview 2");
     assert_eq!(ov1.describe(&domain).unwrap()["cacheHit"], json!(false));
-    assert_eq!(ov2.describe(&domain).unwrap()["cacheHit"], json!(false));
+    assert_eq!(ov2.describe(&domain).unwrap()["cacheHit"], json!(true));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
