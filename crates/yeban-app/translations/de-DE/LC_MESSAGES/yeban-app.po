@@ -5624,6 +5624,9 @@ msgstr "Auftauen fehlgeschlagen: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Die Spur ist bereits eingefroren: kein erneuter Bake, Projekt unverändert"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Die Spur ist noch nicht eingefroren: nichts aufzutauen, das Projekt bleibt unverändert"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze-Bake übersprungen: Spur „{}“ wurde nicht gebacken und nutzt wieder die Live-Quelle; Grund: {}"
 

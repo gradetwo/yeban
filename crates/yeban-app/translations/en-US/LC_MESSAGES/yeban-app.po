@@ -5633,6 +5633,9 @@ msgstr "Unfreeze failed: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Track is not frozen yet: nothing to unfreeze, and the project is unchanged"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
 

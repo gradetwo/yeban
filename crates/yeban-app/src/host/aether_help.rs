@@ -4205,8 +4205,20 @@ pub fn wire_aether_actions(
                             }
                         }
                     }
-                    "freeze-track" => {
-                        let Some(track_id) = selected_track_entity(&ui) else {
+                    "freeze-track" | "unfreeze-track" => {
+                        // T-FIX-2021370：菜单文案按行号投影轨显示，命令目标
+                        // 必须同指一条轨。ULID 选中态为空时（重开无 MIDI
+                        // 音符工程）回退到行号投影轨，不得静默落空。
+                        let want_frozen = cmd.as_str() == "freeze-track";
+                        let track_id = selected_track_entity(&ui).or_else(|| {
+                            let index =
+                                usize::try_from(ui.get_selected_track_index() - 1).ok()?;
+                            port.with_project(|project| {
+                                project.display_track_ids().get(index).copied()
+                            })
+                            .flatten()
+                        });
+                        let Some(track_id) = track_id else {
                             update_toast(&ui, crate::tr!("请先选中一条要冻结/解冻的音轨"));
                             return;
                         };
@@ -4220,7 +4232,20 @@ pub fn wire_aether_actions(
                             update_toast(&ui, crate::tr!("选中的音轨不在工程里"));
                             return;
                         };
-                        let new_frozen = !old_frozen;
+                        // 意图与现状相同必须响亮说明，不得静默切换或无操作：
+                        // 冻结态点「冻结」提示已冻结，未冻结态点「解冻」同理。
+                        if old_frozen == want_frozen {
+                            update_toast(
+                                &ui,
+                                if want_frozen {
+                                    crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程")
+                                } else {
+                                    crate::tr!("该轨尚未冻结：无需解冻，也不改工程")
+                                },
+                            );
+                            return;
+                        }
+                        let new_frozen = want_frozen;
                         let ops = vec![yeban_model::Op::SetTrackFrozen {
                             track_id,
                             old_frozen,

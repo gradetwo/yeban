@@ -5624,6 +5624,9 @@ msgstr "Error al descongelar: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "La pista ya está congelada: no se repite el renderizado y el proyecto no cambia"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "La pista aún no está congelada: nada que descongelar y el proyecto no cambia"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Renderizado de congelación omitido: la pista «{}» no se renderizó y vuelve a la fuente en vivo; motivo: {}"
 

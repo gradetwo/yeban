@@ -5624,6 +5624,9 @@ msgstr "Échec du dégel : {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "La piste est déjà gelée : pas de nouveau rendu, projet inchangé"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "La piste n'est pas encore gelée : rien à dégeler, le projet reste inchangé"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Rendu de gel ignoré : la piste « {} » n'a pas été rendue et repasse à la source temps réel ; raison : {}"
 

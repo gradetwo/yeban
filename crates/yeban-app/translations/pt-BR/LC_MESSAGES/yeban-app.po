@@ -5624,6 +5624,9 @@ msgstr "Falha ao descongelar: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "A faixa já está congelada: sem nova renderização e o projeto não muda"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "A faixa ainda não está congelada: nada a descongelar e o projeto permanece inalterado"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Renderização de congelamento ignorada: a faixa «{}» não foi renderizada e volta à fonte em tempo real; motivo: {}"
 

@@ -1519,6 +1519,11 @@ pub(super) fn default_selected_track_id(
         .filter(|track| track.id != project.master_bus_track_id)
         .find(|track| has_notes(track))
         .map(|track| track.id)
+        // T-FIX-2021370：无 MIDI 音符的工程（如冻结的音频轨工程）重开后
+        // 选中态不得为空——空选中让 File 菜单文案读行号投影轨、点击却按
+        // ULID 选中态落空。回退到显示序第一条非主总线轨，使菜单文案、
+        // 行号投影与命令目标三者同指一条「当前轨」。
+        .or_else(|| project.display_track_ids().first().copied())
 }
 
 /// 自动保存草稿的归档（T-FIX-1485）：工程 + **活会话的 `history.dag`**。
